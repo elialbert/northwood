@@ -42,8 +42,11 @@ repeatable playback.
 
 ### MCP first
 The LLM's tools are an MCP server, driven from Claude Code, so there's no chat UI
-to build yet. Each tool is a thin wrapper over an edit, so an in-app agent can
-reuse them. Tool results begin with what the user changed since the last call.
+to build yet. Each tool is a thin wrapper over an edit. Tool results begin with
+what the user changed since the last call.
+
+The note box uses the same tools: the server starts the user's own `claude` for each
+note, with no built-in tools, so a note can change the film and nothing else.
 
 ## The pipeline
 

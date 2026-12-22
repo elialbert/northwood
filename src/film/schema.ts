@@ -29,7 +29,7 @@ export const Ambience = z.enum(["none", "waves", "wind", "crickets", "birds", "f
 export type Ambience = z.infer<typeof Ambience>;
 export const Effect = z.enum(["knock", "creak", "bell", "ding", "splash", "thunder", "boing", "pop", "whoosh", "crash", "sparkle", "gulp", "drumroll", "fail"]);
 export type Effect = z.infer<typeof Effect>;
-export const Gesture = z.enum(["nod", "shake", "jump", "bow", "lean", "spin", "shiver"]);
+export const Gesture = z.enum(["nod", "shake", "jump", "bow", "lean", "spin", "shiver", "tear"]);
 export type Gesture = z.infer<typeof Gesture>;
 
 // The parts kit. Characters are assembled from these; nobody draws freehand.
@@ -100,6 +100,7 @@ export const Prop = z.object({
   name: z.string().min(1),
   kind: z.enum(["lantern", "umbrella", "suitcase", "letter", "teacup", "book", "balloon", "fish", "key", "sword", "flower", "map", "guitar", "cake", "telescope", "gift"]),
   color,
+  accent: color.optional().describe("the middle of a flower; other props ignore it"),
   locked: z.boolean().default(false),
 });
 export type Prop = z.infer<typeof Prop>;
@@ -120,8 +121,9 @@ export const Cue = z.discriminatedUnion("type", [
   z.object({ type: z.literal("face"), who: id, toward: z.union([z.enum(["left", "right"]), id]).describe("left, right, or a character id"), ...timing }),
   z.object({ type: z.literal("take"), who: id, prop: id.describe("on the floor or in someone's hand; walk over to it first"), ...timing }),
   z.object({ type: z.literal("put"), who: id, prop: id.describe("set down where they stand"), ...timing }),
-  z.object({ type: z.literal("act"), who: id, action: Gesture.describe("shake is no; lean is toward where they face"), ...timing }),
+  z.object({ type: z.literal("act"), who: id, action: Gesture.describe("shake is no; lean is toward where they face; tear is one tear rolling down; a jump that lands on a loose prop squashes it"), ...timing }),
   z.object({ type: z.literal("sound"), sound: Effect.describe("takes no time itself; pause after it to let it ring"), ...timing }),
+  z.object({ type: z.literal("light"), to: z.enum(["day", "dusk", "night"]).describe("day is the set as painted"), seconds: z.number().min(0.1).max(10).default(3).describe("how long the change takes"), ...timing }),
   z.object({ type: z.literal("pause"), seconds: z.number().min(0.1).max(10), ...timing }),
 ]);
 export type Cue = z.infer<typeof Cue>;
@@ -129,6 +131,7 @@ export type Cue = z.infer<typeof Cue>;
 export const Shot = z.object({
   frame: z.enum(["wide", "medium", "close"]).default("wide"),
   on: z.array(id).default([]).describe("characters to frame; empty means the whole stage"),
+  camera: z.enum(["cut", "glide"]).optional().describe("glide moves smoothly from the shot before; otherwise it cuts"),
 });
 
 export const Beat = z.object({

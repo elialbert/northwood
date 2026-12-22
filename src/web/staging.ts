@@ -31,11 +31,11 @@ export class Staging {
   private cast: Character[] = [];
   private props: Prop[] = [];
 
-  constructor(theater: Theater, done: { film(title: string, story: string, stage: StageScene): void; scene(stage: StageScene): void; restage(edit: Restage): void }) {
+  constructor(theater: Theater, done: { film(title: string, story: string, stage: StageScene): void; scene(stage: StageScene, story: string): void; restage(edit: Restage): void }) {
     this.theater = theater;
     $("surprise").onclick = () => this.surprise();
     $("staging-close").onclick = () => this.dialog.close();
-    $("film-title").oninput = $("scene-title").oninput = () => this.refresh();
+    $("film-title").oninput = $("film-story").oninput = $("scene-title").oninput = () => this.refresh();
     $<HTMLFormElement>("staging-form").onsubmit = (e) => {
       e.preventDefault();
       const title = $<HTMLInputElement>("scene-title").value.trim();
@@ -49,8 +49,9 @@ export class Staging {
         op: "stage_scene", id: freeId(title, this.film?.scenes.map((s) => s.id) ?? []), title,
         set: this.set, cast: this.cast, props: this.props,
       };
-      if (this.film) done.scene(stage);
-      else done.film($<HTMLInputElement>("film-title").value.trim(), $<HTMLTextAreaElement>("film-story").value, stage);
+      const story = $<HTMLTextAreaElement>("film-story").value.trim();
+      if (this.film) done.scene(stage, story);
+      else done.film($<HTMLInputElement>("film-title").value.trim() || "Untitled", story, stage);
       this.dialog.close();
     };
   }
@@ -61,8 +62,8 @@ export class Staging {
     this.cast = scene ? film!.cast.filter((c) => scene.opening.some((o) => o.who === c.id)) : [];
     this.props = scene ? film!.props.filter((p) => scene.props.some((x) => x.prop === p.id)) : [];
     $("staging-title").textContent = scene ? `Change “${scene.title}”` : film ? "New scene" : "New film";
-    $("stage-it").textContent = scene ? "Restage the scene" : "Set the stage";
-    $("scene-field").hidden = !!scene;
+    $("scene-field").hidden = !!scene || !film;
+    $("story-field").hidden = !!scene;
     $("film-fields").hidden = !!film;
     $<HTMLInputElement>("film-title").value = $<HTMLTextAreaElement>("film-story").value = "";
     $<HTMLInputElement>("scene-title").value = scene?.title ?? (film ? `Scene ${film.scenes.length + 1}` : "Scene 1");
@@ -87,7 +88,7 @@ export class Staging {
     this.refresh();
     this.dialog.showModal();
     $("shelves").scrollTop = 0;
-    if (!scene) { const f = $<HTMLInputElement>(film ? "scene-title" : "film-title"); f.focus(); f.select(); }
+    if (!scene) { const f = $<HTMLTextAreaElement>("film-story"); f.focus(); }
   }
 
   private marks: (() => void)[] = [];
@@ -112,18 +113,17 @@ export class Staging {
   }
 
   private ready() {
-    return !!this.set && this.cast.length > 0 && !!$<HTMLInputElement>("scene-title").value.trim()
-      && (!!this.film || !!$<HTMLInputElement>("film-title").value.trim());
+    return !!this.set && this.cast.length > 0 && !!$<HTMLInputElement>("scene-title").value.trim();
   }
   private refresh() {
     this.marks.forEach((f) => f());
     const missing = [
-      !this.film && !$<HTMLInputElement>("film-title").value.trim() && "a film title",
       !$<HTMLInputElement>("scene-title").value.trim() && "a scene title",
       !this.set && "a set", !this.cast.length && "at least one character",
     ].filter(Boolean);
     $("picked").textContent = missing.length ? `Still needed: ${missing.join(", ")}`
       : `${[...this.cast, ...this.props].map((x) => x.name).join(", ")} in ${this.set!.name}`;
+    $("stage-it").textContent = this.scene ? "Restage the scene" : $<HTMLTextAreaElement>("film-story").value.trim() ? "Action!" : "Set the stage";
     $<HTMLButtonElement>("stage-it").disabled = !this.ready();
   }
 }

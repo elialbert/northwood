@@ -7,6 +7,12 @@ your own lines, and export a video, all in the page. The AI can stage and direct
 over MCP. Plans and decisions: `docs/STAGING.md` and `docs/SOUND.md`.
 
 **Works:**
+- The main flow: pick toys, say what happens, press "Action!", watch, send a note,
+  watch again. Each note runs the user's own Claude Code in the background
+  (`src/server/crew.ts`) with Northwood's tools only. The page picks the model.
+- Takes: every note that changes something makes one; flip between them freely.
+  They live in `films/takes/`. The script editor is behind "Backstage".
+- Wishes: what the crew couldn't do goes in `library/wishes.local.md`.
 - Home page: films as cards; start, open, duplicate, delete (to `films/trash/`).
 - Staging: pick from 12 sets, 24 characters, and 16 props by theme, or "Surprise me".
 - Script: every scene, beat and cue can be edited, or typed in as plain text.
@@ -14,9 +20,11 @@ over MCP. Plans and decisions: `docs/STAGING.md` and `docs/SOUND.md`.
 - Voices (optional add-on, `npm run voices`; on by default in new films once
   installed), recording, mouths that follow the sound.
 - Gestures, scene music, set ambience, and sound effects, all synthesized in code.
+- Light that turns to dusk or night (birds give way to crickets), camera glides, a
+  single tear, two-colour flowers, and props that squash when jumped on.
 - A workshop for building or changing puppets.
 - Export to MP4 with sound. Needs `ffmpeg`.
-- Playback, scrubbing, beat strip, undo, locks, live updates, 15 MCP tools.
+- Playback, scrubbing, beat strip, undo, locks, live updates, 17 MCP tools.
 
 **Checked** in headless Chrome, with a fake microphone and software graphics, on
 scratch copies. Not checked: a real microphone, or how anything sounds to
@@ -37,7 +45,11 @@ tools, with a made-up story. It needed no retries. What it showed:
    Does each improve it without breaking the rest?
 3. **Whatever tests 1 and 3 ask for:** more parts, gestures, or tunes.
 
-Leave the in-app chat, accounts, and hosting until test 3 passes.
+4. **Gestures as data:** let the crew invent and save new gestures without code.
+5. **One and done:** paste a scene into a box, get a short video or GIF back.
+
+The rules stay fixed (paper puppets, one stage, one look, named marks) and the toy
+box grows. Anything added must work for every film. Leave accounts and hosting.
 
 ## Good to know
 
@@ -45,9 +57,12 @@ Leave the in-app chat, accounts, and hosting until test 3 passes.
   can answer `look` slowly or not at all.
 - `put_beat` also lets the LLM reword lines in unlocked beats. Only the
   instructions tell it not to.
+- The LLM must read a film before changing it, and again before changing anything the
+  user has changed since. `Store.edit` refuses otherwise.
 - Undo is one shared history, so it can undo the other side's change. It is lost
   on restart and when another film is opened.
-- One film is open at a time, for every page and the LLM. There is no login. It
+- One film is open at a time, for every page and the LLM. There is no login, so
+  anyone who can reach the page can send notes and spend the owner's Claude usage. It
   listens on 127.0.0.1 only and refuses other origins and hosts; keep that default
   if you change the server. `HOST=<private ip> npm run dev` also serves that address.
 - New films are `films/*.local.json` and saved library items are `library/mine.json`.

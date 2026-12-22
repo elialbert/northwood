@@ -6,8 +6,8 @@ import { freeId, placeholder } from "../film/staging.ts";
 import { $, BLANK, button, el, field, redraw, select } from "./dom.ts";
 
 type Kind = Cue["type"];
-const VERB: Record<Kind, string> = { line: "says", move: "goes to", emote: "feels", face: "turns to", act: "does a", sound: "Sound of", take: "picks up", put: "puts down", pause: "Pause" };
-const ACTIONS: [Kind, string][] = [["move", "Move"], ["emote", "Change expression"], ["act", "Gesture"], ["face", "Turn"], ["take", "Pick up a prop"], ["put", "Put down a prop"], ["sound", "Sound effect"], ["pause", "Pause"]];
+const VERB: Record<Kind, string> = { line: "says", move: "goes to", emote: "feels", face: "turns to", act: "does a", sound: "Sound of", light: "Light turns to", take: "picks up", put: "puts down", pause: "Pause" };
+const ACTIONS: [Kind, string][] = [["move", "Move"], ["emote", "Change expression"], ["act", "Gesture"], ["face", "Turn"], ["take", "Pick up a prop"], ["put", "Put down a prop"], ["sound", "Sound effect"], ["light", "Change the light"], ["pause", "Pause"]];
 const base = { start: "after", delay: 0 } as const;
 
 export class Script {
@@ -136,8 +136,9 @@ export class Script {
         select(`add:${beat.id}`, "Add an action", "", [["", "+ Action"], ...ACTIONS.filter(([k]) => (k !== "take" && k !== "put") || scene.props.length)], (v) => this.addAction(scene, beat, v as Kind)),
         select(`shot:${beat.id}`, "Shot", shot, shots, (v) => this.change(beat.id, (b) => {
           const [frame, on] = v.split(":");
-          b.shot = { frame: frame as Beat["shot"]["frame"], on: on ? on.split(",") : [] };
+          b.shot = { ...b.shot, frame: frame as Beat["shot"]["frame"], on: on ? on.split(",") : [] };
         })),
+        ...(i > 0 ? [button(beat.shot.camera === "glide" ? "Glide" : "Cut", () => this.change(beat.id, (b) => { b.shot.camera = b.shot.camera === "glide" ? "cut" : "glide"; }), "How the camera gets here: a cut, or a smooth glide", "quiet")] : []),
         el("span", { className: "gap" }),
         ...(i > 0 ? [button("↑", () => this.moveBeat(scene, i, -1), "Move beat earlier", "quiet")] : []),
         ...(i < scene.beats.length - 1 ? [button("↓", () => this.moveBeat(scene, i, 1), "Move beat later", "quiet")] : []),
@@ -160,6 +161,7 @@ export class Script {
     const who = scene.opening.map((o) => o.who), film = this.film!;
     const tries: Cue[] = type === "pause" ? [{ type, seconds: 1, ...base }]
       : type === "sound" ? [{ type, sound: "knock", ...base }]
+      : type === "light" ? [{ type, to: "dusk", seconds: 3, ...base }]
       : type === "act" ? [{ type, who: who[0]!, action: "nod", ...base }]
       : type === "move" ? [{ type, who: who[0]!, to: film.sets.find((s) => s.id === scene.set)!.marks.find((m) => m.x > 0)!.id, pace: "walk", ...base }]
       : type === "emote" ? [{ type, who: who[0]!, emotion: "happy", ...base }]
@@ -185,6 +187,7 @@ export class Script {
     };
     const parts: (Node | string)[] = cue.type === "pause" ? [el("span", { textContent: "Pause for" }), seconds("seconds", "Seconds", cue.seconds, 0.1, (n) => set((c) => { c.seconds = n; })), "s"]
       : cue.type === "sound" ? [el("span", { textContent: VERB.sound }), select(`${key}:sound`, "Sound", cue.sound, Effect.options.map((x) => [x, x]), (v) => { this.act.tryEffect(v as Effect); set((c) => { c.sound = v; }); }), button("Hear", () => this.act.tryEffect(cue.sound), "Hear this sound", "quiet")]
+      : cue.type === "light" ? [el("span", { textContent: VERB.light }), pick("to", "Light", cue.to, [["day", "day"], ["dusk", "dusk"], ["night", "night"]]), "over", seconds("seconds", "Seconds", cue.seconds, 0.1, (n) => set((c) => { c.seconds = n; })), "s"]
       : [pick("who", "Who", cue.who, people)];
     if (cue.type === "line") parts.push(field(`cue:${key}`, cue.text, `Line for ${this.name(cue.who)}`, (text) => this.act.edit({ op: "set_line", beat: beat.id, cue: i, text }), { className: "words", wrap: true, enter: () => this.addLine(scene, this.current(beat.id) ?? beat, i + 1),
       unused: () => { if (beat.cues.length > 1) this.change(beat.id, (b) => { b.cues.splice(i, 1); }); } }));

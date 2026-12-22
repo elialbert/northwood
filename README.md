@@ -5,7 +5,8 @@ story and the words. The AI is the crew: it builds puppets and sets from a
 parts kit, stages each beat, and films it while you watch, pause, and give notes.
 
 **Status: early.** You can pick a set, characters, and props, write a script, and
-play it with voices, yours or generated. An LLM can stage it with you over MCP.
+play it with voices, yours or generated. Say what happens and give notes in the page:
+your own Claude Code does the staging, there or over MCP.
 
 ## Run it
 

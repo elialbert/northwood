@@ -2,7 +2,7 @@
 // Pure: a name always gives the same samples. See docs/SOUND.md.
 import type { Ambience, Effect, Music } from "./schema.ts";
 import type { Clip } from "./sound.ts";
-import type { Timeline } from "./timeline.ts";
+import { darkAt, type Timeline } from "./timeline.ts";
 
 const RATE = 24000, TAU = Math.PI * 2;
 const seconds = (s: number) => new Float32Array(Math.round(s * RATE));
@@ -173,12 +173,15 @@ export function bed(tl: Timeline): Clip {
     const beds: [Float32Array, number][] = [];
     if (s.scene.music !== "none") beds.push([music(s.scene.music).samples, 0.6]);
     if (s.set.ambience !== "none") beds.push([ambience(s.set.ambience).samples, 0.25]);
-    let duck = talk[0]!;
+    // Birds go quiet as night comes, and crickets take over.
+    const night = s.set.ambience === "birds" && s.cues.some((c) => c.cue.type === "light") ? ambience("crickets").samples : null;
+    let duck = talk[0]!, late = 0;
     const fade = Math.min(RATE * 0.7, n / 2);
     for (let i = 0; i < n; i++) {
       duck += (talk[i]! - duck) * 0.0003;
       const edge = Math.min(1, i / fade, (n - i) / fade);
-      for (const [b, drop] of beds) out[from + i]! += b[i % b.length]! * edge * (1 - drop * duck);
+      if (night && i % 1000 === 0) late = Math.min(1, darkAt(s, s.start + i / RATE) / 2);
+      for (const [b, drop] of beds) out[from + i]! += (night && drop === 0.25 ? b[i % b.length]! * (1 - late) + night[i % night.length]! * late : b[i % b.length]!) * edge * (1 - drop * duck);
     }
     for (const { cue, start } of s.cues) if (cue.type === "sound") {
       const e = effect(cue.sound).samples, at = Math.round(start * RATE);

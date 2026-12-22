@@ -4,6 +4,7 @@ import { Ambience, Voice, type Film } from "../film/schema.ts";
 import { compile, frameAt, type Timeline } from "../film/timeline.ts";
 import { $, button, el, field, redraw, select } from "./dom.ts";
 import { exportFilm } from "./export.ts";
+import { Notes } from "./notes.ts";
 import { showHome, type Listed } from "./home.ts";
 import { Script } from "./script.ts";
 import { Player } from "./sound.ts";
@@ -39,10 +40,35 @@ function say(text: string, stay = false) {
 }
 
 const staging = new Staging(theater, {
-  film: (title, story, stage) => { goToScene = stage.id; send({ type: "new", title, story, stage }); },
-  scene: (stage) => { goToScene = stage.id; edit(stage); },
+  film: (title, story, stage) => { goToScene = stage.id; send({ type: "new", title, story, stage, model: notes.model }); },
+  scene: (stage, story) => {
+    goToScene = stage.id;
+    edit(stage);
+    if (!story) return;
+    // Their words go in the story, which is theirs; the crew works from it.
+    edit({ op: "set_story", story: [timeline?.film.story, `${stage.title}\n${story}`].filter(Boolean).join("\n\n") });
+    notes.note(`Stage the new scene "${stage.title}" (${stage.id}), all of it. What happens:\n${story}`, null);
+  },
   restage: (e) => { goToScene = e.scene; edit(e); },
 });
+const notes = new Notes({
+  here: () => { const b = timeline?.beats.find((b) => now < b.end) ?? timeline?.beats.at(-1); return b ? { id: b.beat.id, summary: b.beat.summary } : null; },
+  pause: () => setPlaying(false), send,
+});
+let toShow: string[] | null = null, voicing = false; // what the crew just changed, played once it can be heard
+function showWork() {
+  if (!toShow || voicing) return;
+  const beats = timeline?.beats.filter((b) => toShow!.includes(b.beat.id)) ?? [];
+  toShow = null;
+  if (!beats.length || document.querySelector("dialog[open]") || $("film").hidden || $<HTMLTextAreaElement>("note-text").value.trim()) return;
+  now = beats[0]!.start;
+  setPlaying(true, beats.at(-1)!.end);
+}
+function backstage(open: boolean) {
+  $("film").classList.toggle("solo", !open);
+  $("backstage").setAttribute("aria-expanded", String(open));
+  localStorage.setItem("backstage", open ? "open" : "");
+}
 const workshop = new Workshop(theater, (character, isNew) => {
   edit({ op: "put_character", character });
   if (isNew) say(`${character.name} is in the film. Press Change on a scene to bring them on stage.`);
@@ -73,6 +99,8 @@ function showTab(id: string) {
 }
 tabs.forEach((t) => { t.onclick = () => showTab(t.dataset.tab!); });
 showTab("script-tab");
+$("backstage").onclick = () => backstage($("film").classList.contains("solo"));
+backstage(localStorage.getItem("backstage") === "open");
 
 // ---- playing
 function draw() {
@@ -83,6 +111,7 @@ function draw() {
   scrub.value = String(now);
   $("clock").textContent = `${now.toFixed(1)} / ${timeline.duration.toFixed(1)}s`;
   document.querySelectorAll<HTMLElement>("[data-id]").forEach((x) => x.classList.toggle("now", x.dataset.id === frame.beatId));
+  notes.about();
 }
 function setPlaying(on: boolean, until = Infinity) {
   playing = on; stopAt = until; last = performance.now();
@@ -254,6 +283,7 @@ function connect() {
     } else if (msg.type === "film") {
       if (msg.file !== openFile) { setPlaying(false); now = 0; openFile = msg.file; }
       showFilm(msg.film);
+      notes.takes(msg.takes);
       const staged = timeline!.scenes.find((s) => s.scene.id === goToScene);
       if (msg.change && (staged || goToFilm)) {
         setPlaying(false);
@@ -263,14 +293,18 @@ function connect() {
         showTab("script-tab");
       }
       // Your own changes are already in front of you.
-      if (msg.change?.by === "llm") say(`The AI ${msg.change.what}.`);
+      if (msg.change?.by === "llm" && $("crew-stop").hidden) say(`The AI ${msg.change.what}.`);
       draw();
       if (playing) hear(); // times may have moved
     } else if (msg.type === "voices") {
       canSpeak = msg.installed;
+      voicing = msg.left > 0;
+      showWork();
       offerVoices();
       $("voices-note").textContent = msg.problem || (!msg.installed ? "Voices aren't installed. Run: npm run voices" : msg.left ? `Voicing ${msg.left} line${msg.left === 1 ? "" : "s"}…` : "");
-    } else if (msg.type === "saved") say("Saved to your library.");
+    } else if (msg.type === "crew") notes.crew(msg);
+    else if (msg.type === "show") { toShow = msg.beats; showWork(); }
+    else if (msg.type === "saved") say("Saved to your library.");
     else if (msg.type === "play") { location.hash = "#film"; playBeat(msg.beat); }
     else if (msg.type === "error") { goToScene = ""; goToFilm = false; say(msg.message); }
     else if (msg.type === "snapshot" && timeline) {

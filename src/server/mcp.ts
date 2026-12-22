@@ -1,5 +1,7 @@
 // The LLM's hands. Thin on purpose: each tool is one edit from src/film/edits.ts,
 // so an in-app agent can use the same edits later without going through MCP.
+import { appendFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -26,7 +28,7 @@ Work one beat at a time: put_beat, look at a frame or two, play_beat, then wait 
 The library has ready-made sets, characters and props. Prefer it to building your own, unless asked.
 Use gestures, music and sound effects sparingly; one good one beats three. An expression lasts until the next emote.
 Close shots hide everyone they are not on.
-Place people by named marks, never coordinates. Don't touch anything locked.
+Place people by named marks, never coordinates, one person to a mark: two on the same mark overlap. Don't touch anything locked.
 Results may start with what the user changed since your last call. Respect it.`;
 
 export function mcpServer(room: Room): McpServer {
@@ -149,6 +151,23 @@ export function mcpServer(room: Room): McpServer {
 
   server.registerTool("delete_beat", { description: "Remove a beat.", inputSchema: { beat: z.string() } },
     ({ beat }) => edit({ op: "delete_beat", beat }, `Deleted ${beat}.`));
+
+  server.registerTool("name_film", {
+    description: "Give the film a title. Only while it is still called Untitled.", inputSchema: { title: z.string().trim().min(1).max(60) },
+  }, ({ title }) => attempt(() => {
+    if (store.film.title !== "Untitled") throw new EditError("The user has named this film already.");
+    store.edit({ op: "set_title", title }, "llm");
+    return ok(`Named it "${title}".`);
+  }));
+
+  server.registerTool("wish", {
+    description: "Record something the toy box couldn't do, after faking it as well as you could. The user decides what gets built.",
+    inputSchema: { wanted: z.string().min(1).max(300).describe("the missing thing, in general terms"), instead: z.string().max(300).describe("what you did instead") },
+  }, ({ wanted, instead }) => attempt(() => {
+    const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+    appendFileSync(resolve("library/wishes.local.md"), `- ${flat(wanted)} (in "${flat(store.film.title)}"; instead: ${flat(instead)})\n`);
+    return ok("Noted.");
+  }));
 
   server.registerTool("play_beat", {
     description: "Play one beat for the user, as a rehearsal. Then stop and wait for their note.",

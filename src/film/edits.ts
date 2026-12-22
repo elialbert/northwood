@@ -232,6 +232,17 @@ export function applyEdit(film: Film, given: Edit, by: Author): Film {
   return next;
 }
 
+/** What differs between two versions of a film, as "beat x" or "scene y". Sound and locks have their own guards. */
+export function changedItems(a: Film, b: Film): string[] {
+  const items = (f: Film) => new Map([
+    ["film title", f.title] as const,
+    ...f.cast.map((x) => [`character ${x.id}`, x] as const), ...f.sets.map((x) => [`set ${x.id}`, x] as const), ...f.props.map((x) => [`prop ${x.id}`, x] as const),
+    ...f.scenes.map(({ beats: _, ...x }) => [`scene ${x.id}`, x] as const), ...f.scenes.flatMap((s) => s.beats.map((x) => [`beat ${x.id}`, x] as const)),
+  ].map(([id, x]) => [id, JSON.stringify(x, (k, v) => k === "audio" || k === "locked" ? undefined : v)] as const));
+  const was = items(a), is = items(b);
+  return [...new Set([...was.keys(), ...is.keys()])].filter((id) => was.get(id) !== is.get(id));
+}
+
 export function describeEdit(e: Edit): string {
   switch (e.op) {
     case "set_title": return `renamed the film "${e.title}"`;

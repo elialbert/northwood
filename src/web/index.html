@@ -16,15 +16,15 @@
     </header>
     <ol id="steps">
       <li><b>Open the toy box.</b> Pick a set, some characters, and a prop or two.</li>
-      <li><b>Write what they say.</b> Type the lines yourself. Press Play at any time.</li>
-      <li><b>Bring in the crew.</b> Start Claude Code in the project folder and ask it to stage a beat, then give notes. This part is optional.</li>
+      <li><b>Say what happens.</b> A few messy lines will do. Your crew stages it.</li>
+      <li><b>Watch, then give notes.</b> “He should hesitate.” “Make it night.” Every note makes a new take.</li>
     </ol>
     <h2>Your films</h2>
     <div id="film-list"></div>
   </div>
   <div id="film" hidden>
     <main>
-      <nav><button id="go-home" class="quiet">← All films</button><div id="title"></div><button id="undo">Undo</button><button id="export">Export</button></nav>
+      <nav><button id="go-home" class="quiet">← All films</button><div id="title"></div><button id="undo">Undo</button><button id="new-scene">New scene</button><button id="backstage" aria-expanded="false">Backstage</button><button id="export">Export</button></nav>
       <div id="stage"></div>
       <div id="strip"></div>
       <div id="controls">
@@ -35,6 +35,13 @@
         <label><input type="checkbox" id="sound" checked> Sound</label>
         <label><input type="checkbox" id="subtitles" checked> Subtitles</label>
       </div>
+      <div id="notes">
+        <div id="crew"><p id="crew-line" role="status"></p><button id="crew-stop" class="quiet" hidden>Stop</button></div>
+        <div id="note"><textarea id="note-text" rows="2" aria-label="Your note" placeholder="What would make it better? Or what happens next?"></textarea><button id="note-send" class="main">Send note</button></div>
+        <div id="note-more"><button id="note-about" class="quiet" title="Switch between this moment and the whole film"></button><span id="quick"></span><span class="gap"></span>
+          <select id="note-model" aria-label="Which Claude does the work"><option value="default">Usual model</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></div>
+        <div id="takes" hidden></div>
+      </div>
     </main>
     <aside>
       <div id="tabs" role="tablist">
@@ -44,16 +51,10 @@
       </div>
       <div id="script-tab" role="tabpanel">
         <p id="voices"><label><input type="checkbox" id="voices-on"> Speak the lines aloud</label> <span class="hint" id="voices-note"></span></p>
-        <div id="script"></div><button id="new-scene">New scene</button></div>
+        <div id="script"></div></div>
       <div id="story-tab" role="tabpanel">
         <p class="hint">Your story in your own words. The AI reads this but can't change it.</p>
         <div id="story"></div>
-        <p class="hint">With Claude Code running in the project folder, try:</p>
-        <ul class="hint">
-          <li>“Read my story and break the first scene into beats, using my lines.”</li>
-          <li>“Make Pim more nervous in this beat, then play it.”</li>
-          <li>“Stage a new scene on the beach with the same two.”</li>
-        </ul>
       </div>
       <div id="items-tab" role="tabpanel">
         <p class="hint">Save something to use it in other films. Lock it to stop the AI changing it.</p>
@@ -92,10 +93,10 @@
       </header>
       <div id="shelves">
         <div id="film-fields">
-          <label>Film title <input id="film-title" maxlength="80"></label>
-          <label>Your story, if you have one yet <textarea id="film-story" rows="3"></textarea></label>
+          <label>Film title <input id="film-title" maxlength="80" placeholder="Untitled"></label>
         </div>
         <label id="scene-field">Scene title <input id="scene-title" maxlength="80"></label>
+        <label id="story-field">What happens? <textarea id="film-story" rows="4" placeholder="Two rabbits meet in a field. One offers the other a flower. It does not go well."></textarea></label>
         <section><h2>Set</h2><div id="pick-sets"></div></section>
         <section><h2>Characters <small>up to five</small></h2><div id="pick-characters"></div></section>
         <section><h2>Props <small>up to three, or none</small></h2><div id="pick-props"></div></section>

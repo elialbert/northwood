@@ -70,3 +70,25 @@ test("beats can be added in place, and moved", () => {
   assert.equal(order(added)[1], "extra");
   assert.equal(order(applyEdit(added, { op: "put_beat", scene: "waiting", beat: extra, after: null }, "llm"))[0], "extra");
 });
+
+test("light passes through dusk, a glide starts where the last shot was, and jumping on a prop squashes it", () => {
+  const f = structuredClone(film), scene = f.scenes[0]!, set = f.sets.find((s) => s.id === scene.set)!, who = scene.opening[0]!.who;
+  const after = { start: "after", delay: 0 } as const;
+  f.props = [{ id: "cup", name: "Cup", kind: "teacup", color: "#ffffff", locked: false }];
+  scene.opening = scene.opening.map((o) => o.who === who ? { ...o, at: "a" } : o);
+  set.marks.push({ id: "a", description: "", x: 600, y: 760 }, { id: "b", description: "", x: 705, y: 760 });
+  scene.props = [{ prop: "cup", at: "a" }];
+  scene.beats = [
+    { id: "one", summary: "", locked: false, shot: { frame: "close", on: [who] }, cues: [{ type: "move", who, to: "b", pace: "walk", ...after }, { type: "act", who, action: "jump", ...after }] },
+    { id: "two", summary: "", locked: false, shot: { frame: "wide", on: [], camera: "glide" }, cues: [{ type: "light", to: "night", seconds: 4, ...after }] },
+  ];
+  const tl = compile(f), two = tl.beats[1]!.start, at = (t: number) => frameAt(tl, t)!;
+  const flat = (t: number) => { const p = at(t).props[0]!; return p.heldBy === null && p.flat; };
+  assert.equal(flat(0.1), false);
+  assert.equal(flat(two), true);
+  assert.ok(Math.abs(at(two).camera.zoom - at(two - 0.01).camera.zoom) < 0.01);
+  assert.equal(at(two + 2).camera.zoom, 1);
+  assert.equal(at(two).dark, 0);
+  assert.equal(at(two + 2).dark, 1);
+  assert.equal(at(two + 4.1).dark, 2);
+});

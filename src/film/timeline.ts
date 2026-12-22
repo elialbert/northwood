@@ -5,7 +5,8 @@ import { STAGE, type Beat, type Cue, type Emotion, type Gesture, type Film, type
 import { LEVEL_RATE } from "./sound.ts";
 
 const SPEED = { slow: 160, walk: 300, run: 620 }; // stage units per second
-const GESTURE: Record<Gesture, number> = { nod: 0.7, shake: 0.8, jump: 0.6, bow: 1.3, lean: 1.4, spin: 0.7, shiver: 1 }; // seconds
+const GESTURE: Record<Gesture, number> = { nod: 0.7, shake: 0.8, jump: 0.6, bow: 1.3, lean: 1.4, spin: 0.7, shiver: 1, tear: 3 }; // seconds
+const GLIDE = 1.4; // seconds for the camera to settle
 const BEAT_TAIL = 0.35; // a breath between beats
 
 /** Guess for a line that has no audio yet. About 160 words a minute. */
@@ -46,7 +47,7 @@ export function compile(film: Film): Timeline {
         let length = 0;
         if (cue.type === "line") length = cue.audio?.duration ?? estimateSpeech(cue.text);
         else if (cue.type === "act") length = GESTURE[cue.action];
-        else if (cue.type === "pause") length = cue.seconds;
+        else if (cue.type === "pause" || cue.type === "light") length = cue.seconds;
         else if (cue.type === "move") {
           const from = pos.get(cue.who)!, to = markAt(cue.to);
           length = Math.max(0.3, Math.hypot(to.x - from.x, to.y - from.y) / SPEED[cue.pace]);
@@ -74,11 +75,13 @@ export type PuppetState = Pose & { id: string; walking: boolean; talking: boolea
   hidden: boolean;
 };
 /** Held props are drawn in the holder's hand, so only loose ones need a place. */
-export type PropState = { id: string; heldBy: string } | { id: string; heldBy: null; x: number; y: number };
+export type PropState = { id: string; heldBy: string } | { id: string; heldBy: null; x: number; y: number; flat: boolean };
 export type Frame = {
   t: number; sceneId: string; beatId: string | null; set: StageSet; puppets: PuppetState[]; props: PropState[];
   camera: { x: number; y: number; zoom: number };
   subtitle: { who: string; text: string } | null;
+  /** 0 is the set as painted, 1 is dusk, 2 is night. */
+  dark: number;
 };
 
 const ease = (p: number) => p * p * (3 - 2 * p);
@@ -116,19 +119,35 @@ function facingAt(ts: TimedScene, who: string, t: number): 1 | -1 {
   return facing;
 }
 
+/** How dark it is: 0 as painted, 1 dusk, 2 night. Each scene starts as painted. */
+export function darkAt(ts: TimedScene, t: number): number {
+  let dark = 0;
+  for (const { cue, start, end } of ts.cues) {
+    if (cue.type !== "light" || start > t) continue;
+    dark += ({ day: 0, dusk: 1, night: 2 }[cue.to] - dark) * ease(Math.min(1, (t - start) / (end - start)));
+  }
+  return dark;
+}
+
 const BESIDE = 105; // how far a loose prop sits from its mark, or from whoever put it down
 
 function propsAt(ts: TimedScene, t: number): PropState[] {
+  // Squashed once someone has landed a jump on it, until it is picked up.
+  const loose = (id: string, x: number, y: number, since: number): PropState => ({ id, heldBy: null, x, y, flat: ts.cues.some(({ cue, end }) => {
+    if (cue.type !== "act" || cue.action !== "jump" || end > t || end < since) return false;
+    const at = placeAt(ts, cue.who, end);
+    return Math.hypot(at.x - x, at.y - y) < 45;
+  }) });
   return ts.scene.props.map((p): PropState => {
     const last = ts.cues.findLast(({ cue, start }) => start <= t && (cue.type === "take" || cue.type === "put") && cue.prop === p.prop);
     if (last?.cue.type === "take") return { id: p.prop, heldBy: last.cue.who };
     if (last?.cue.type === "put") {
       const { x, y } = placeAt(ts, last.cue.who, last.start);
-      return { id: p.prop, heldBy: null, x: x + BESIDE * facingAt(ts, last.cue.who, last.start), y };
+      return loose(p.prop, x + BESIDE * facingAt(ts, last.cue.who, last.start), y, last.start);
     }
     if ("heldBy" in p) return { id: p.prop, heldBy: p.heldBy };
     const m = ts.set.marks.find((m) => m.id === p.at)!;
-    return { id: p.prop, heldBy: null, x: m.x + BESIDE, y: m.y };
+    return loose(p.prop, m.x + BESIDE, m.y, ts.start);
   });
 }
 
@@ -159,7 +178,13 @@ export function frameAt(tl: Timeline, time: number): Frame | null {
     return { id, x: place.x, y: place.y, facing: facingAt(ts, id, t), emotion, walking: place.walking, talking, mouth, felt, act, hidden };
   });
 
-  return { t, sceneId: ts.scene.id, beatId: tb?.beat.id ?? null, set: ts.set, puppets, props: propsAt(ts, t), camera: cameraFor(tl.film, tb?.beat, puppets), subtitle };
+  let camera = cameraFor(tl.film, tb?.beat, puppets);
+  const before = tb && tl.beats[tl.beats.indexOf(tb) - 1];
+  if (tb?.beat.shot.camera === "glide" && before?.scene === ts.scene && t - tb.start < GLIDE) {
+    const from = cameraFor(tl.film, before.beat, puppets), p = ease((t - tb.start) / GLIDE), mix = (a: number, b: number) => a + (b - a) * p;
+    camera = { x: mix(from.x, camera.x), y: mix(from.y, camera.y), zoom: mix(from.zoom, camera.zoom) };
+  }
+  return { t, sceneId: ts.scene.id, beatId: tb?.beat.id ?? null, set: ts.set, puppets, props: propsAt(ts, t), camera, subtitle, dark: darkAt(ts, t) };
 }
 
 function cameraFor(film: Film, beat: Beat | undefined, puppets: PuppetState[]): Frame["camera"] {

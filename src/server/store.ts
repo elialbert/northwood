@@ -1,10 +1,16 @@
 // The one live copy of the film: file on disk, undo history, and a change log
 // so each side can be told what the other did.
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { applyEdit, describeEdit, EditError, type Author, type Edit } from "../film/edits.ts";
+import { applyEdit, changedItems, describeEdit, EditError, type Author, type Edit } from "../film/edits.ts";
 import { Film, problems, type Audio, type Character } from "../film/schema.ts";
 import { freeId } from "../film/staging.ts";
+
+/** A version of the film worth going back to. */
+type Take = { label: string; film: Film };
+const TAKES = 40;
+/** What a take is a take of. Not the user's story, titles, locks, or sound. */
+const picture = (f: Film) => JSON.stringify([f.cast, f.sets, f.props, f.scenes], (k, v) => k === "audio" || k === "locked" ? undefined : v);
 
 type Change = { rev: number; by: Author | "app"; what: string };
 
@@ -16,8 +22,11 @@ export class Store {
   private llmSeen = 0;
   private listeners = new Set<(change: Change) => void>();
   private path!: string;
-  /** Set when the user switches films, until the LLM has read the new one. */
-  private llmIsBehind = false;
+  /** Set at startup and when the user switches films, until the LLM has read this one. */
+  private llmIsBehind = true;
+  /** What the user has changed since the LLM last read the film, so it can't overwrite that unseen. */
+  private unseen = new Set<string>();
+  private takes: Take[] = [];
 
   constructor(path: string) { this.load(path); }
 
@@ -27,8 +36,38 @@ export class Store {
     if (bad.length) throw new Error(`${path}:\n${bad.join("\n")}`);
     this.path = path;
     this.film = film;
+    writeFileSync(join(this.dir, ".last"), this.file); // so a restart comes back to it
     this.history = [];
     this.log = [];
+    this.unseen.clear();
+    try { this.takes = (JSON.parse(readFileSync(this.takesPath(this.file), "utf8")) as Take[]).map((t) => ({ label: t.label, film: Film.parse(t.film) })); }
+    catch { this.takes = []; } // none yet, or from an older version
+  }
+
+  private takesPath(file: string) { return join(this.dir, "takes", file); }
+
+  /** Remember the film as it is now, unless a take already has it. */
+  keepTake(label: string) {
+    const now = picture(this.film);
+    if (this.takes.some((t) => picture(t.film) === now)) return;
+    this.takes = [...this.takes, { label, film: this.film }].slice(-TAKES);
+    mkdirSync(join(this.dir, "takes"), { recursive: true });
+    writeFileSync(this.takesPath(this.file), JSON.stringify(this.takes));
+  }
+
+  takeList(): { label: string; on: boolean }[] {
+    const now = picture(this.film);
+    return this.takes.map((t) => ({ label: t.label, on: picture(t.film) === now }));
+  }
+
+  /** Go back, or forward, to a take. Whatever is there now is kept as a take first. */
+  useTake(n: number) {
+    const take = this.takes[n];
+    if (!take) throw new EditError("That take is gone.");
+    this.keepTake("Changes by hand");
+    const { title, story, voices } = this.film; // these stay as the user has them
+    this.history.push(this.film);
+    this.commit({ ...structuredClone(take.film), title, story, voices }, "user", `went to the take "${take.label.slice(0, 80)}"`);
   }
 
   get dir() { return dirname(this.path); }
@@ -68,7 +107,9 @@ export class Store {
       this.open(other.file);
     }
     mkdirSync(join(dir, "trash"), { recursive: true });
-    renameSync(join(dir, file), join(dir, "trash", `${file.replace(/\.local\.json$/, "")}.${Date.now()}.local.json`));
+    const to = join(dir, "trash", `${file.replace(/\.local\.json$/, "")}.${Date.now()}`);
+    renameSync(join(dir, file), `${to}.local.json`);
+    if (existsSync(this.takesPath(file))) renameSync(this.takesPath(file), `${to}.takes.json`);
   }
 
   duplicate(file: string) {
@@ -88,10 +129,10 @@ export class Store {
   }
 
   /** The LLM is about to be shown the whole film. */
-  llmReads(): Film { this.llmIsBehind = false; return this.film; }
+  llmReads(): Film { this.llmIsBehind = false; this.unseen.clear(); return this.film; }
 
   checkLlmIsCurrent() {
-    if (this.llmIsBehind) throw new EditError(`The user has opened a different film, "${this.film.title}". Call get_film before doing anything else.`);
+    if (this.llmIsBehind) throw new EditError(`The open film is "${this.film.title}", and you haven't read it yet. Call get_film before changing anything.`);
   }
 
   onChange(fn: (change: Change) => void) { this.listeners.add(fn); }
@@ -99,6 +140,10 @@ export class Store {
   edit(edit: Edit, by: Author) {
     if (by === "llm") this.checkLlmIsCurrent();
     const next = applyEdit(this.film, edit, by);
+    if (by === "llm") {
+      const clash = changedItems(this.film, next).filter((x) => this.unseen.has(x));
+      if (clash.length) throw new EditError(`Not saved: the user changed ${clash.join(", ")} since you last read the film. Call get_film, then try again with their change kept.`);
+    }
     this.history.push(this.film);
     if (this.history.length > 200) this.history.shift();
     this.commit(next, by, describeEdit(edit));
@@ -132,6 +177,7 @@ export class Store {
     // Write first: if the disk write fails, memory and disk still agree.
     writeFileSync(`${this.path}.tmp`, JSON.stringify(film, null, 2) + "\n");
     renameSync(`${this.path}.tmp`, this.path);
+    if (by === "user") changedItems(this.film, film).forEach((x) => this.unseen.add(x));
     this.film = film;
     this.announce(by, what);
   }

@@ -114,7 +114,7 @@ test("gestures play once and close shots hide everyone else", () => {
     beat(f, "mara-knows").cues.unshift({ type: "act", who: "mara", action, start: "after", delay: 0 });
     const tl = compile(f), t = tl.beats.find((b) => b.beat.id === "mara-knows")!.start, at = (dt: number) => frameAt(tl, t + dt)!.puppets.find((p) => p.id === "mara")!;
     assert.equal(at(0.2).act?.action, action);
-    assert.equal(at(1.5).act, null);
+    assert.equal(at(3.1).act, null);
     assert.deepEqual(frameAt(tl, t + 0.2)!.puppets.filter((p) => p.hidden).map((p) => p.id), ["pim"]);
   }
 });
