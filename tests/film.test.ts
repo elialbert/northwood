@@ -25,7 +25,7 @@ test("a longer recording pushes later beats back by exactly the difference", () 
   const cue = beat(next, "mara-knows").cues.find((c) => c.type === "line")!;
   const before = compile(film), at = (tl: typeof before) => tl.beats.find((b) => b.beat.id === "pim-reacts")!.start;
   assert.ok(cue.type === "line");
-  cue.audio = { src: "x.wav", duration: 5 };
+  cue.audio = { src: "speech/x.wav", duration: 5, levels: "", by: "voice" };
   const old = before.scenes[0]!.cues.find((c) => c.cue.type === "line" && c.cue.text === "I know.")!;
   assert.ok(Math.abs(at(compile(next)) - at(before) - (5 - (old.end - old.start))) < 1e-9);
 });

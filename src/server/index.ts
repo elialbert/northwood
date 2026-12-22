@@ -1,32 +1,49 @@
 // One process: the page (through Vite), a websocket for the browser, and MCP
-// for the LLM. Local only; there is no login, so keep it on 127.0.0.1.
+// for the LLM. There is no login, so it stays on 127.0.0.1 unless HOST names one
+// more address to serve, which should be on a private network.
 import { createServer } from "node:http";
+import { createServer as createTcp } from "node:net";
 import { resolve } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createServer as createVite } from "vite";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import { Edit, EditError } from "../film/edits.ts";
+import { applyEdit, Edit, EditError } from "../film/edits.ts";
+import { Film } from "../film/schema.ts";
+import { loadLibrary, saveToLibrary } from "./library.ts";
 import { mcpServer, type Room } from "./mcp.ts";
+import { Sound } from "./sound.ts";
 import { Store } from "./store.ts";
 
 const PORT = Number(process.env.PORT ?? 4400);
+const HOST = process.env.HOST;
 const filmPath = resolve(process.argv[2] ?? "films/night-bus.json");
 const store = new Store(filmPath);
 
 const FromBrowser = z.discriminatedUnion("type", [
   z.object({ type: z.literal("edit"), edit: Edit }),
   z.object({ type: z.literal("undo") }),
+  z.object({ type: z.literal("record"), beat: z.string(), cue: z.number().int().min(0), text: z.string(), wav: z.string() }),
+  z.object({ type: z.literal("films") }),
+  z.object({ type: z.literal("open"), file: z.string() }),
+  z.object({ type: z.literal("trash"), file: z.string() }),
+  z.object({ type: z.literal("duplicate"), file: z.string() }),
+  z.object({ type: z.literal("new"), title: z.string().trim().min(1), story: z.string(), stage: Edit }),
+  z.object({ type: z.literal("save"), kind: z.enum(["characters", "sets", "props"]), id: z.string() }),
   z.object({ type: z.literal("snapshot"), id: z.number(), png: z.string() }),
 ]);
 
 const browsers = new Set<WebSocket>();
 const waiting = new Map<number, (png: string) => void>();
 let nextSnapshot = 1;
+const filmMessage = (change: object | null) => ({ type: "film", film: store.film, file: store.file, change });
+const filmsMessage = () => ({ type: "films", films: store.films() });
+const libraryMessage = () => ({ type: "library", library: loadLibrary() });
 const tellAll = (msg: object) => browsers.forEach((ws) => ws.send(JSON.stringify(msg)));
 
 const room: Room = {
   store,
+  librarySaved: () => tellAll(libraryMessage()),
   play: (beat) => {
     if (!browsers.size) throw new EditError(`No browser is open. Ask the user to open http://localhost:${PORT}.`);
     tellAll({ type: "play", beat });
@@ -42,18 +59,22 @@ const room: Room = {
     });
   },
 };
-store.onChange((change) => tellAll({ type: "film", film: store.film, change }));
+store.onChange((change) => tellAll(filmMessage(change)));
+const sound = new Sound(store, tellAll);
 
 // Any website the user visits can reach localhost, so refuse foreign origins
 // (cross-site requests) and foreign hosts (DNS rebinding).
-const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
+const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`, ...(HOST ? [`${HOST}:${PORT}`] : [])]);
 const trusted = (h: { host?: string; origin?: string }) =>
   HOSTS.has(h.host ?? "") && (!h.origin || HOSTS.has(h.origin.replace(/^http:\/\//, "")));
 
 const http = createServer(async (req, res) => {
   if (!trusted(req.headers)) { res.writeHead(403).end("forbidden"); return; }
-  if (req.url?.split("?")[0] !== "/mcp") { vite.middlewares(req, res); return; }
   try {
+    if (req.url?.split("?")[0] !== "/mcp") {
+      if (!await sound.handle(req, res)) vite.middlewares(req, res);
+      return;
+    }
     // Stateless: a fresh server per request, all sharing the one store.
     const server = mcpServer(room);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
@@ -74,20 +95,34 @@ http.on("upgrade", (req, socket, head) => {
   wss.handleUpgrade(req, socket, head, (ws) => {
     browsers.add(ws);
     ws.on("close", () => browsers.delete(ws));
-    ws.send(JSON.stringify({ type: "film", film: store.film, change: null }));
+    ws.send(JSON.stringify(libraryMessage()));
+    ws.send(JSON.stringify(filmMessage(null)));
+    ws.send(JSON.stringify(sound.status));
     ws.on("message", (raw) => {
       try {
         const msg = FromBrowser.parse(JSON.parse(String(raw)));
         if (msg.type === "edit") store.edit(msg.edit, "user");
         else if (msg.type === "undo") store.undo("user");
+        else if (msg.type === "open") store.open(msg.file);
+        else if (msg.type === "record") sound.record(msg.beat, msg.cue, msg.text, Buffer.from(msg.wav, "base64"));
+        else if (msg.type === "films") ws.send(JSON.stringify(filmsMessage()));
+        else if (msg.type === "trash") { store.trash(msg.file); tellAll(filmsMessage()); }
+        else if (msg.type === "duplicate") { store.duplicate(msg.file); tellAll(filmsMessage()); }
+        else if (msg.type === "new") {
+          const blank = Film.parse({ version: 1, title: msg.title, story: msg.story, cast: [], sets: [], scenes: [] });
+          store.open(store.create(applyEdit(blank, msg.stage, "user")));
+        } else if (msg.type === "save") { saveToLibrary(store.film, msg.kind, msg.id, "user"); tellAll(libraryMessage()); ws.send(JSON.stringify({ type: "saved" })); }
         else waiting.get(msg.id)?.(msg.png);
       } catch (e) {
         // Resend the film too, so the page drops the edit that was refused.
         ws.send(JSON.stringify({ type: "error", message: e instanceof Error ? e.message : String(e) }));
-        ws.send(JSON.stringify({ type: "film", film: store.film, change: null }));
+        ws.send(JSON.stringify(filmMessage(null)));
       }
     });
   });
 });
 
 http.listen(PORT, "127.0.0.1", () => console.log(`northwood: http://localhost:${PORT}  (${filmPath})`));
+// A second door into the same server, so localhost (and .mcp.json) keeps working.
+if (HOST) createTcp((socket) => http.emit("connection", socket))
+  .listen(PORT, HOST, () => console.log(`northwood: also http://${HOST}:${PORT}, open to anyone who can reach it`));

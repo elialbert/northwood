@@ -8,20 +8,100 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main>
-    <div id="stage"></div>
-    <div id="controls">
-      <button id="play">Play</button>
-      <input id="scrub" type="range" min="0" step="0.01" value="0" aria-label="Position in the film">
-      <output id="clock"></output>
-      <button id="undo">Undo</button>
-    </div>
-    <p id="status" role="status"></p>
-  </main>
-  <aside>
-    <h1 id="title"></h1>
-    <div id="script"></div>
-  </aside>
+  <div id="home" hidden>
+    <header>
+      <h1>Northwood</h1>
+      <p>Make short films in a paper toy theater. You bring the story; the puppets do as they're told.</p>
+      <button id="new-film" class="main">Start a new film</button>
+    </header>
+    <ol id="steps">
+      <li><b>Open the toy box.</b> Pick a set, some characters, and a prop or two.</li>
+      <li><b>Write what they say.</b> Type the lines yourself. Press Play at any time.</li>
+      <li><b>Bring in the crew.</b> Start Claude Code in the project folder and ask it to stage a beat, then give notes. This part is optional.</li>
+    </ol>
+    <h2>Your films</h2>
+    <div id="film-list"></div>
+  </div>
+  <div id="film" hidden>
+    <main>
+      <nav><button id="go-home" class="quiet">← All films</button><div id="title"></div><button id="undo">Undo</button><button id="export">Export</button></nav>
+      <div id="stage"></div>
+      <div id="strip"></div>
+      <div id="controls">
+        <button id="play" class="main">Play</button>
+        <input id="scrub" type="range" min="0" step="0.01" value="0" aria-label="Position in the film">
+        <output id="clock"></output>
+        <label><input type="checkbox" id="sound" checked> Sound</label>
+        <label><input type="checkbox" id="subtitles" checked> Subtitles</label>
+      </div>
+    </main>
+    <aside>
+      <div id="tabs" role="tablist">
+        <button role="tab" data-tab="script-tab">Script</button>
+        <button role="tab" data-tab="story-tab">Story</button>
+        <button role="tab" data-tab="items-tab">Cast and sets</button>
+      </div>
+      <div id="script-tab" role="tabpanel">
+        <p id="voices"><label><input type="checkbox" id="voices-on"> Speak the lines aloud</label> <span class="hint" id="voices-note"></span></p>
+        <div id="script"></div><button id="new-scene">New scene</button></div>
+      <div id="story-tab" role="tabpanel">
+        <p class="hint">Your story in your own words. The AI reads this but can't change it.</p>
+        <div id="story"></div>
+        <p class="hint">With Claude Code running in the project folder, try:</p>
+        <ul class="hint">
+          <li>“Read my story and break the first scene into beats, using my lines.”</li>
+          <li>“Make Pim more nervous in this beat, then play it.”</li>
+          <li>“Stage a new scene on the beach with the same two.”</li>
+        </ul>
+      </div>
+      <div id="items-tab" role="tabpanel">
+        <p class="hint">Save something to use it in other films. Lock it to stop the AI changing it.</p>
+        <button id="new-puppet">Make a puppet</button>
+        <div id="items"></div>
+      </div>
+    </aside>
+  </div>
+  <dialog id="workshop" aria-labelledby="workshop-title">
+    <form id="workshop-form">
+      <h1 id="workshop-title"></h1>
+      <div id="workshop-body">
+        <img id="workshop-picture" alt="The puppet so far">
+        <div>
+          <label>Name <input id="puppet-name" maxlength="40"></label>
+          <label>Who they are and how they speak <textarea id="puppet-notes" rows="2"></textarea></label>
+          <div id="workshop-parts"></div>
+        </div>
+      </div>
+      <div class="add"><button id="workshop-save" class="main"></button><button type="button" id="workshop-mix">Mix it up</button><span class="gap"></span><button type="button" id="workshop-close">Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="exporting" aria-labelledby="export-title">
+    <h1 id="export-title">Exporting</h1>
+    <progress id="export-progress" max="1"></progress>
+    <p id="export-note" role="status"></p>
+    <div class="add"><a id="export-link" class="button main" hidden>Download the film</a><button id="export-close">Stop</button></div>
+  </dialog>
+  <p id="status" role="status"></p>
+  <dialog id="staging" aria-labelledby="staging-title">
+    <form id="staging-form">
+      <header>
+        <h1 id="staging-title"></h1>
+        <button type="button" id="surprise">Surprise me</button>
+        <button type="button" id="staging-close">Cancel</button>
+      </header>
+      <div id="shelves">
+        <div id="film-fields">
+          <label>Film title <input id="film-title" maxlength="80"></label>
+          <label>Your story, if you have one yet <textarea id="film-story" rows="3"></textarea></label>
+        </div>
+        <label id="scene-field">Scene title <input id="scene-title" maxlength="80"></label>
+        <section><h2>Set</h2><div id="pick-sets"></div></section>
+        <section><h2>Characters <small>up to five</small></h2><div id="pick-characters"></div></section>
+        <section><h2>Props <small>up to three, or none</small></h2><div id="pick-props"></div></section>
+      </div>
+      <footer><p id="picked" role="status"></p><button id="stage-it" class="main">Set the stage</button></footer>
+    </form>
+  </dialog>
   <script type="module" src="/main.ts"></script>
 </body>
 </html>

@@ -10,6 +10,7 @@
     "dev": "node --watch-path=src/server --watch-path=src/film src/server/index.ts",
     "test": "node --test 'tests/*.test.ts'",
     "typecheck": "tsc --noEmit",
+    "voices": "npm install --prefix voices --no-fund && node voices/speak.js --fetch",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {

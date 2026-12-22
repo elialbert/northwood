@@ -1,9 +1,11 @@
 // Turns the document into absolute times, then answers "what is on stage at t?".
 // Pure and deterministic: same film and t, same answer. Seeking, export and the
 // LLM's look at a frame all depend on that, so no clocks or randomness here.
-import { STAGE, type Beat, type Cue, type Emotion, type Film, type Scene, type StageSet } from "./schema.ts";
+import { STAGE, type Beat, type Cue, type Emotion, type Gesture, type Film, type Scene, type StageSet } from "./schema.ts";
+import { LEVEL_RATE } from "./sound.ts";
 
 const SPEED = { slow: 160, walk: 300, run: 620 }; // stage units per second
+const GESTURE: Record<Gesture, number> = { nod: 0.7, shake: 0.8, jump: 0.6, bow: 1.3, lean: 1.4, spin: 0.7, shiver: 1 }; // seconds
 const BEAT_TAIL = 0.35; // a breath between beats
 
 /** Guess for a line that has no audio yet. About 160 words a minute. */
@@ -43,6 +45,7 @@ export function compile(film: Film): Timeline {
         const start = (cue.start === "with" ? prevStart : prevEnd) + cue.delay;
         let length = 0;
         if (cue.type === "line") length = cue.audio?.duration ?? estimateSpeech(cue.text);
+        else if (cue.type === "act") length = GESTURE[cue.action];
         else if (cue.type === "pause") length = cue.seconds;
         else if (cue.type === "move") {
           const from = pos.get(cue.who)!, to = markAt(cue.to);
@@ -62,9 +65,18 @@ export function compile(film: Film): Timeline {
   return { film, scenes, beats, duration: t };
 }
 
-export type PuppetState = Pose & { id: string; walking: boolean; talking: boolean };
+/** mouth is how open, 0 to 1, or null for a line with no sound to follow. */
+export type PuppetState = Pose & { id: string; walking: boolean; talking: boolean; mouth: number | null;
+  /** Seconds since their expression changed, up to 9. */
+  felt: number;
+  act: { action: Gesture; p: number } | null;
+  /** Out of the picture: a close shot is on someone else. */
+  hidden: boolean;
+};
+/** Held props are drawn in the holder's hand, so only loose ones need a place. */
+export type PropState = { id: string; heldBy: string } | { id: string; heldBy: null; x: number; y: number };
 export type Frame = {
-  t: number; sceneId: string; beatId: string | null; set: StageSet; puppets: PuppetState[];
+  t: number; sceneId: string; beatId: string | null; set: StageSet; puppets: PuppetState[]; props: PropState[];
   camera: { x: number; y: number; zoom: number };
   subtitle: { who: string; text: string } | null;
 };
@@ -85,6 +97,41 @@ function placeAt(ts: TimedScene, who: string, t: number): { x: number; y: number
   return out;
 }
 
+/** Which way someone faces at t: their last move or turn, or how they started. */
+function facingAt(ts: TimedScene, who: string, t: number): 1 | -1 {
+  let facing = ts.opening.get(who)!.facing;
+  for (const { cue, start } of ts.cues) {
+    if (start > t || !("who" in cue) || cue.who !== who) continue;
+    if (cue.type === "move") {
+      const m = ts.moves.get(who)!.find((m) => m.t0 === start)!;
+      const dir = Math.sign(m.to.x - m.from.x);
+      if (dir) facing = dir as 1 | -1;
+    }
+    if (cue.type === "face") {
+      if (cue.toward === "left") facing = -1;
+      else if (cue.toward === "right") facing = 1;
+      else facing = placeAt(ts, cue.toward, start).x >= placeAt(ts, who, start).x ? 1 : -1;
+    }
+  }
+  return facing;
+}
+
+const BESIDE = 105; // how far a loose prop sits from its mark, or from whoever put it down
+
+function propsAt(ts: TimedScene, t: number): PropState[] {
+  return ts.scene.props.map((p): PropState => {
+    const last = ts.cues.findLast(({ cue, start }) => start <= t && (cue.type === "take" || cue.type === "put") && cue.prop === p.prop);
+    if (last?.cue.type === "take") return { id: p.prop, heldBy: last.cue.who };
+    if (last?.cue.type === "put") {
+      const { x, y } = placeAt(ts, last.cue.who, last.start);
+      return { id: p.prop, heldBy: null, x: x + BESIDE * facingAt(ts, last.cue.who, last.start), y };
+    }
+    if ("heldBy" in p) return { id: p.prop, heldBy: p.heldBy };
+    const m = ts.set.marks.find((m) => m.id === p.at)!;
+    return { id: p.prop, heldBy: null, x: m.x + BESIDE, y: m.y };
+  });
+}
+
 export function frameAt(tl: Timeline, time: number): Frame | null {
   if (!tl.scenes.length) return null;
   const t = Math.max(0, Math.min(time, tl.duration));
@@ -92,29 +139,27 @@ export function frameAt(tl: Timeline, time: number): Frame | null {
   const tb = tl.beats.find((b) => b.scene === ts.scene && t < b.end) ?? tl.beats.findLast((b) => b.scene === ts.scene);
   let subtitle: Frame["subtitle"] = null;
 
+  const close = tb?.beat.shot.frame === "close" && tb.beat.shot.on.length ? tb.beat.shot.on : null;
   const puppets = [...ts.opening].map(([id, open]): PuppetState => {
     const place = placeAt(ts, id, t);
-    let { facing, emotion } = open;
-    let talking = false;
+    let { emotion } = open;
+    const hidden = !!close && !close.includes(id);
+    let talking = false, mouth: number | null = null, felt = 9, act: PuppetState["act"] = null;
     for (const { cue, start, end } of ts.cues) {
-      if (start > t || cue.type === "pause" || cue.who !== id) continue;
-      if (cue.type === "emote") emotion = cue.emotion;
-      if (cue.type === "move") {
-        const m = ts.moves.get(id)!.find((m) => m.t0 === start)!;
-        const dir = Math.sign(m.to.x - m.from.x);
-        if (dir) facing = dir as 1 | -1;
+      if (start > t || !("who" in cue) || cue.who !== id) continue;
+      if (cue.type === "emote") { emotion = cue.emotion; felt = Math.min(9, t - start); }
+      if (cue.type === "act" && t < end) act = { action: cue.action, p: (t - start) / (end - start) };
+      if (cue.type === "line" && t < end) {
+        talking = true;
+        const { levels } = cue.audio ?? {};
+        mouth = levels ? Number(levels[Math.floor((t - start) * LEVEL_RATE)] ?? 0) / 9 : null;
+        subtitle = { who: id, text: cue.text };
       }
-      if (cue.type === "face") {
-        if (cue.toward === "left") facing = -1;
-        else if (cue.toward === "right") facing = 1;
-        else facing = placeAt(ts, cue.toward, start).x >= placeAt(ts, id, start).x ? 1 : -1;
-      }
-      if (cue.type === "line" && t < end) { talking = true; subtitle = { who: id, text: cue.text }; }
     }
-    return { id, x: place.x, y: place.y, facing, emotion, walking: place.walking, talking };
+    return { id, x: place.x, y: place.y, facing: facingAt(ts, id, t), emotion, walking: place.walking, talking, mouth, felt, act, hidden };
   });
 
-  return { t, sceneId: ts.scene.id, beatId: tb?.beat.id ?? null, set: ts.set, puppets, camera: cameraFor(tl.film, tb?.beat, puppets), subtitle };
+  return { t, sceneId: ts.scene.id, beatId: tb?.beat.id ?? null, set: ts.set, puppets, props: propsAt(ts, t), camera: cameraFor(tl.film, tb?.beat, puppets), subtitle };
 }
 
 function cameraFor(film: Film, beat: Beat | undefined, puppets: PuppetState[]): Frame["camera"] {

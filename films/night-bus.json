@@ -3,13 +3,13 @@
   "title": "The Night Bus",
   "story": "Placeholder story for testing the player. Replace it with a real one.\n\nA woman waits for a bus in the woods at night. A stranger in a cone hat tells her the bus stopped coming years ago. She says she knows; she drives it.",
   "cast": [
-    { "id": "mara", "name": "Mara", "notes": "Tired, dry, patient.", "locked": false,
+    { "id": "mara", "name": "Mara", "voice": "bf_emma", "speed": 0.9, "notes": "Tired, dry, patient.", "locked": false,
       "puppet": { "body": "bell", "head": "round", "hair": "bob", "hat": "none", "skin": "#d9a27e", "hairColor": "#3a2a2a", "outfit": "#b8483a", "accent": "#f0d9a8", "height": 1 } },
-    { "id": "pim", "name": "Pim", "notes": "Eager to deliver bad news.", "locked": false,
+    { "id": "pim", "name": "Pim", "voice": "bm_fable", "speed": 1.1, "notes": "Eager to deliver bad news.", "locked": false,
       "puppet": { "body": "pear", "head": "tall", "hair": "tuft", "hat": "cone", "skin": "#e8c39e", "hairColor": "#c98a3c", "outfit": "#3f6f73", "accent": "#e0b04c", "height": 0.8 } }
   ],
   "sets": [
-    { "id": "bus-stop", "name": "Bus stop in the woods", "sky": "#24304f", "ground": "#3c4a3a", "locked": false,
+    { "id": "bus-stop", "name": "Bus stop in the woods", "ambience": "crickets", "sky": "#24304f", "ground": "#3c4a3a", "locked": false,
       "pieces": [
         { "kind": "moon", "x": 1290, "y": 250, "scale": 1, "color": "#f3e7c4" },
         { "kind": "hill", "x": 420, "y": 640, "scale": 1.5, "color": "#2e3d4f" },

@@ -1,0 +1,26 @@
+{ "themes": [
+  { "name": "Travel", "items": [
+    {"id": "suitcase", "name": "Old suitcase", "kind": "suitcase", "color": "#8a5a3c"},
+    {"id": "umbrella", "name": "Red umbrella", "kind": "umbrella", "color": "#b8483a"},
+    {"id": "map", "name": "Treasure map", "kind": "map", "color": "#e6cf9a"},
+    {"id": "lantern", "name": "Lantern", "kind": "lantern", "color": "#4a5058"},
+    {"id": "telescope", "name": "Brass telescope", "kind": "telescope", "color": "#c9a24a"}
+  ] },
+  { "name": "Food and drink", "items": [
+    {"id": "teacup", "name": "Teacup", "kind": "teacup", "color": "#7fa3b5"},
+    {"id": "cake", "name": "Birthday cake", "kind": "cake", "color": "#d98c8c"},
+    {"id": "fish", "name": "A fish", "kind": "fish", "color": "#7f9fae"}
+  ] },
+  { "name": "Secrets", "items": [
+    {"id": "letter", "name": "Sealed letter", "kind": "letter", "color": "#f0e4c8"},
+    {"id": "key", "name": "Golden key", "kind": "key", "color": "#e0b04c"},
+    {"id": "book", "name": "The green book", "kind": "book", "color": "#4d7a4f"}
+  ] },
+  { "name": "Gifts and grand gestures", "items": [
+    {"id": "flower", "name": "One flower", "kind": "flower", "color": "#d9688a"},
+    {"id": "balloon", "name": "Red balloon", "kind": "balloon", "color": "#cf4a3c"},
+    {"id": "gift", "name": "Wrapped present", "kind": "gift", "color": "#5b4a7a"},
+    {"id": "guitar", "name": "Guitar", "kind": "guitar", "color": "#c97a3c"},
+    {"id": "sword", "name": "Sword", "kind": "sword", "color": "#c9a24a"}
+  ] }
+] }

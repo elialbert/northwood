@@ -1,0 +1,9 @@
+{
+  "name": "northwood-voices",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@huggingface/transformers": "^3.5.1",
+    "kokoro-js": "1.2.1"
+  }
+}

@@ -34,7 +34,7 @@ ask, not quietly rewrite.
 ### A parts kit, in a style where stiffness is charming
 Characters an LLM draws freehand look bad and move worse. Puppets are assembled
 from fixed parts, on sticks, and they bob instead of walking. More variety means
-more parts in the kit.
+more parts in the kit. The limits are part of the fun, so every film shares one look.
 
 ### A renderer, not a game engine
 PixiJS draws a frame for any time `t`. Physics and game loops would work against
@@ -47,9 +47,10 @@ reuse them. Tool results begin with what the user changed since the last call.
 
 ## The pipeline
 
-1. **Story.** The user writes it, in their own words.
-2. **Script, cast, and sets.** The LLM breaks the story into beats, keeping the
-   user's lines and marking any it had to invent.
+1. **Staging and story.** The user picks a set, characters, and props from the
+   library, and writes the story in their own words. See `docs/STAGING.md`.
+2. **Script.** The LLM breaks the story into beats, keeping the user's lines and
+   marking any it had to invent. It can add to the cast and sets if asked.
 3. **Rough cut, quickly.** Everything plays in plain staging within a minute or
    two. People can't judge a script until they see it, so real approval happens
    here, not before.

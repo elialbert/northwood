@@ -4,8 +4,8 @@ Make short films in a paper toy theater, together with an AI. You bring the
 story and the words. The AI is the crew: it builds puppets and sets from a
 parts kit, stages each beat, and films it while you watch, pause, and give notes.
 
-**Status: skeleton.** It plays a 30-second silent sample film. You can edit it in
-the browser, and an LLM can edit it over MCP. There is no sound yet.
+**Status: early.** You can pick a set, characters, and props, write a script, and
+play it with voices, yours or generated. An LLM can stage it with you over MCP.
 
 ## Run it
 
@@ -15,10 +15,13 @@ Needs Node 24 or newer.
 npm install
 npm run dev          # http://localhost:4400
 npm run check        # types and tests
+npm run voices       # optional: speech, about 800 MB, runs on your machine
 ```
 
-To open a different film: `node src/server/index.ts films/my-film.json`.
-Edits save straight to that file.
+Exporting a video needs `ffmpeg`.
+
+Press **Start a new film**, pick your set and characters, and write. Edits save as
+you go. Your films are `films/*.local.json`, which git ignores, so back them up yourself.
 
 ## Bring in the AI
 
@@ -36,4 +39,8 @@ finds the `northwood` tools through `.mcp.json` (approve them when asked). Then 
 | `src/film/` | the film document, edits, and timeline; no browser or server code |
 | `src/web/` | the page and the puppet drawing |
 | `src/server/` | page server, live updates, and MCP tools |
+| `docs/STAGING.md` | the library, starting films and scenes, and the interface |
+| `docs/SOUND.md` | voices, recording, and export |
+| `voices/` | the optional speech add-on |
+| `library/` | ready-made sets, characters, and props |
 | `films/` | films, one JSON file each |

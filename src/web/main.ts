@@ -1,12 +1,24 @@
 import type { Edit } from "../film/edits.ts";
-import type { Film } from "../film/schema.ts";
+import type { Library } from "../film/library.ts";
+import { Ambience, Voice, type Film } from "../film/schema.ts";
 import { compile, frameAt, type Timeline } from "../film/timeline.ts";
+import { $, button, el, field, redraw, select } from "./dom.ts";
+import { exportFilm } from "./export.ts";
+import { showHome, type Listed } from "./home.ts";
+import { Script } from "./script.ts";
+import { Player } from "./sound.ts";
+import { picture, Staging } from "./staging.ts";
 import { Theater } from "./theater.ts";
+import { Workshop } from "./workshop.ts";
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const scrub = $<HTMLInputElement>("scrub");
 const theater = await Theater.create($("stage"));
+const player = new Player();
 
+let library: Library | null = null;
+let films: Listed[] = [];
+let openFile = "";
+let goToScene = ""; // a scene just staged here, to jump to once it arrives
 let timeline: Timeline | null = null;
 let now = 0;
 let playing = false;
@@ -19,22 +31,69 @@ const send = (msg: object) => {
   else say("Not connected, so that change wasn't saved.");
 };
 const edit = (e: Edit) => send({ type: "edit", edit: e });
-const say = (text: string) => { $("status").textContent = text; };
+let quiet = 0;
+function say(text: string, stay = false) {
+  $("status").textContent = text;
+  clearTimeout(quiet);
+  if (text && !stay) quiet = window.setTimeout(() => { $("status").textContent = ""; }, 6000);
+}
 
+const staging = new Staging(theater, {
+  film: (title, story, stage) => { goToScene = stage.id; send({ type: "new", title, story, stage }); },
+  scene: (stage) => { goToScene = stage.id; edit(stage); },
+  restage: (e) => { goToScene = e.scene; edit(e); },
+});
+const workshop = new Workshop(theater, (character, isNew) => {
+  edit({ op: "put_character", character });
+  if (isNew) say(`${character.name} is in the film. Press Change on a scene to bring them on stage.`);
+});
+const script = new Script({
+  edit, play: playBeat, say, record, tryEffect: (e) => player.try(e),
+  restage: (scene) => { if (library && timeline) staging.open(library, timeline.film, scene); },
+});
+
+// ---- which page: the address keeps it across reloads
+function route() {
+  const home = location.hash !== "#film";
+  $("home").hidden = !home;
+  $("film").hidden = home;
+  if (home) { setPlaying(false); if (socket?.readyState === WebSocket.OPEN) send({ type: "films" }); }
+  title();
+}
+function title() { document.title = location.hash === "#film" && timeline ? `${timeline.film.title} – Northwood` : "Northwood"; }
+window.onhashchange = route;
+$("go-home").onclick = () => { location.hash = ""; };
+$("new-film").onclick = () => { if (library) staging.open(library, null); };
+$("new-puppet").onclick = () => { if (library && timeline) workshop.open([...timeline.film.cast, ...library.characters.themes.flatMap((t) => t.items)].map((c) => c.id)); };
+$("new-scene").onclick = () => { if (library && timeline) staging.open(library, timeline.film); };
+
+const tabs = [...document.querySelectorAll<HTMLElement>("#tabs [role=tab]")];
+function showTab(id: string) {
+  for (const t of tabs) { const on = t.dataset.tab === id; t.setAttribute("aria-selected", String(on)); $(t.dataset.tab!).hidden = !on; }
+}
+tabs.forEach((t) => { t.onclick = () => showTab(t.dataset.tab!); });
+showTab("script-tab");
+
+// ---- playing
 function draw() {
-  if (!timeline) return;
+  if (!timeline || exporting) return;
   const frame = frameAt(timeline, now);
-  if (!frame) return;
+  if (!frame) { theater.clear(); return; }
   theater.draw(frame);
   scrub.value = String(now);
   $("clock").textContent = `${now.toFixed(1)} / ${timeline.duration.toFixed(1)}s`;
-  document.querySelectorAll<HTMLElement>(".beat").forEach((el) => el.classList.toggle("now", el.dataset.id === frame.beatId));
+  document.querySelectorAll<HTMLElement>("[data-id]").forEach((x) => x.classList.toggle("now", x.dataset.id === frame.beatId));
 }
-
 function setPlaying(on: boolean, until = Infinity) {
   playing = on; stopAt = until; last = performance.now();
   $("play").textContent = on ? "Pause" : "Play";
-  if (on) requestAnimationFrame(tick);
+  if (!on) { player.stop(); return; }
+  hear();
+  last = performance.now(); // getting the sound ready can take a moment
+  requestAnimationFrame(tick);
+}
+function hear() {
+  if (timeline && !player.start(timeline, now)) say("Click anywhere on the page to turn the sound on.");
 }
 function tick(ms: number) {
   if (!playing || !timeline) return;
@@ -48,67 +107,162 @@ function playBeat(id: string) {
   const b = timeline?.beats.find((b) => b.beat.id === id);
   if (!b) return;
   now = b.start;
-  if (playing) stopAt = b.end; else setPlaying(true, b.end);
+  if (playing) { stopAt = b.end; hear(); } else setPlaying(true, b.end);
 }
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: Node[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  Object.assign(e, props);
-  e.append(...kids);
-  return e;
-}
-function showScript(film: Film) {
-  $("title").textContent = film.title;
-  $("script").replaceChildren(...film.scenes.flatMap((scene) => [
-    el("h2", { textContent: scene.title }),
-    ...scene.beats.map((beat) => {
-      const lines = beat.cues.flatMap((cue, i) => {
-        if (cue.type !== "line") return [];
-        const input = el("input", { value: cue.text, ariaLabel: `Line for ${cue.who}` });
-        input.onchange = () => {
-          if (input.value.trim()) edit({ op: "set_line", beat: beat.id, cue: i, text: input.value.trim() });
-          else input.value = cue.text;
-        };
-        return [el("div", { className: "line" }, el("span", { textContent: film.cast.find((c) => c.id === cue.who)!.name }), input)];
-      });
-      const box = el("div", { className: "beat" },
-        el("header", {},
-          el("p", { textContent: beat.summary }),
-          el("button", { textContent: "Play", onclick: () => playBeat(beat.id) }),
-          el("button", {
-            textContent: beat.locked ? "Unlock" : "Lock", title: "Locked beats can't be changed by the AI",
-            onclick: () => edit({ op: "lock", kind: "beat", id: beat.id, locked: !beat.locked }),
-          })),
-        ...lines);
-      box.dataset.id = beat.id;
-      return box;
-    }),
-  ]));
-}
-
-$("play").onclick = () => {
+function toggle() {
   if (!playing && timeline && now >= timeline.duration - 0.01) now = 0;
   setPlaying(!playing);
+}
+$("play").onclick = toggle;
+$<HTMLInputElement>("sound").onchange = () => { player.muted = !$<HTMLInputElement>("sound").checked; };
+$<HTMLInputElement>("subtitles").onchange = () => { theater.subtitles = $<HTMLInputElement>("subtitles").checked; draw(); };
+$<HTMLInputElement>("voices-on").onchange = () => edit({ op: "set_voices", on: $<HTMLInputElement>("voices-on").checked });
+
+// ---- recording a line
+let finish: (() => Promise<string>) | null = null, starting = false;
+async function record(beat: string, cue: number, text: string) {
+  if (starting) return;
+  const mine = script.recording === `${beat}:${cue}`;
+  try {
+    if (finish) { // stop, and keep it only if that was this line's own button
+      const done = finish;
+      finish = null; script.recording = ""; script.render();
+      const wav = await done();
+      if (mine) send({ type: "record", beat, cue, text, wav });
+      return;
+    }
+    setPlaying(false);
+    starting = true;
+    finish = await player.record();
+    script.recording = `${beat}:${cue}`;
+    script.render();
+    say("Recording. Press the square to stop.", true);
+  } catch (e) { say(e instanceof Error ? e.message : String(e)); }
+  finally { starting = false; if (!finish && $("status").textContent?.startsWith("Recording")) say(""); }
+}
+
+// ---- export
+let exporting = false;
+$("export").onclick = async () => {
+  if (!timeline?.duration || exporting) return;
+  setPlaying(false);
+  const box = $<HTMLDialogElement>("exporting"), link = $<HTMLAnchorElement>("export-link"), bar = $<HTMLProgressElement>("export-progress");
+  const note = (t: string) => { $("export-note").textContent = t; };
+  exporting = true;
+  link.hidden = true; bar.hidden = false; bar.value = 0;
+  $("export-title").textContent = "Exporting"; $("export-close").textContent = "Stop";
+  note(`${Math.round(timeline.duration)} seconds of film. Keep this page open.`);
+  box.showModal();
+  try {
+    const file = await exportFilm(timeline.film, theater, (p) => { bar.value = p; }, () => !box.open);
+    if (file) {
+      link.href = `/export/${file}`; link.download = file; link.hidden = false;
+      $("export-title").textContent = "Your film is ready";
+      note(`Saved as films/exports/${file}`);
+    }
+  } catch (e) { $("export-title").textContent = "The export didn't work"; note(e instanceof Error ? e.message : String(e)); }
+  exporting = false; bar.hidden = true;
+  $("export-close").textContent = "Close";
+  if (timeline) theater.load(timeline.film);
+  draw();
 };
+$("export-close").onclick = () => $<HTMLDialogElement>("exporting").close();
 $("undo").onclick = () => send({ type: "undo" });
 scrub.oninput = () => { setPlaying(false); now = Number(scrub.value); draw(); };
+document.addEventListener("keydown", (e) => {
+  const busy = (e.target as HTMLElement).closest("input:not([type=range]), textarea, select, button, summary, dialog");
+  if (e.key === " " && !busy && !$("film").hidden) { e.preventDefault(); toggle(); }
+});
+
+// ---- the film's page
+function showStrip(tl: Timeline) {
+  $("strip").replaceChildren(...tl.scenes.filter((s) => s.end > s.start).map((s) => {
+    const beats = tl.beats.filter((b) => b.scene === s.scene).map((b) => {
+      const x = button("", () => { setPlaying(false); now = b.start; draw(); document.querySelector(`.beat[data-id="${CSS.escape(b.beat.id)}"]`)?.scrollIntoView({ block: "nearest" }); }, b.beat.summary || b.beat.id);
+      x.style.flexGrow = String(b.end - b.start);
+      x.dataset.id = b.beat.id;
+      return x;
+    });
+    const box = el("div", {}, el("span", { textContent: s.scene.title }), el("div", {}, ...beats));
+    box.style.flexGrow = String(s.end - s.start);
+    return box;
+  }));
+}
+/** Who sounds like what. */
+function voiceRow(c: Film["cast"][number]) {
+  const names = Voice.options.map((v): [string, string] => [v, `${v[3]!.toUpperCase()}${v.slice(4)}, ${v[0] === "a" ? "American" : "British"}`]);
+  return el("div", { className: "voice" },
+    select(`voice:${c.id}`, `Voice for ${c.name}`, c.voice, names, (v) => edit({ op: "put_character", character: { ...c, voice: v as Voice } })),
+    select(`speed:${c.id}`, `How fast ${c.name} talks`, String(c.speed), [...new Set([0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, c.speed])].sort((a, b) => a - b).map((n): [string, string] => [String(n), n === 1 ? "normal speed" : `${n}× speed`]), (v) => edit({ op: "put_character", character: { ...c, speed: Number(v) } })),
+    button("Hear", () => { player.hear(c.id).catch((e) => say(e.message)); }, `Hear ${c.name}`, "quiet"));
+}
+/** What's in the film, each with a lock and a way onto the user's own shelf. */
+function showItems(film: Film) {
+  const row = (kind: "character" | "set" | "prop", item: { id: string; name: string; locked: boolean; notes?: string }, src: string, used: boolean, ...more: Node[]) =>
+    el("div", { className: "item" }, el("img", { src, alt: "" }), el("div", {}, el("b", { textContent: item.name }), ...(item.notes ? [el("p", { textContent: item.notes })] : [])), ...more,
+      button(item.locked ? "Unlock" : "Lock", () => edit({ op: "lock", kind, id: item.id, locked: !item.locked }), "", "quiet"),
+      button("Save", () => send({ type: "save", kind: `${kind}s`, id: item.id }), "Save to your library, to use in other films", "quiet"),
+      ...(used ? [] : [button("×", () => edit({ op: "remove", kind, id: item.id }), "Remove from this film", "quiet")]));
+  const { scenes } = film;
+  $("items").replaceChildren(
+    el("h2", { textContent: "Characters" }), ...film.cast.flatMap((x) => [row("character", x, picture(theater, { character: x }), scenes.some((s) => s.opening.some((o) => o.who === x.id)), button("Edit", () => workshop.open([], x), `Change ${x.name}`, "quiet")), voiceRow(x)]),
+    el("h2", { textContent: "Sets" }), ...film.sets.map((x) => row("set", x, picture(theater, { set: x }), scenes.some((s) => s.set === x.id), select(`ambience:${x.id}`, `Background sound of ${x.name}`, x.ambience, Ambience.options.map((a) => [a, a === "none" ? "no sound" : a]), (v) => edit({ op: "put_set", set: { ...x, ambience: v as Ambience } })))),
+    ...(film.props.length ? [el("h2", { textContent: "Props" })] : []), ...film.props.map((x) => row("prop", x, picture(theater, { prop: x }), scenes.some((s) => s.props.some((p) => p.prop === x.id)))));
+}
+function showFilm(film: Film) {
+  timeline = compile(film);
+  scrub.max = String(timeline.duration);
+  now = Math.min(now, timeline.duration);
+  theater.load(film);
+  redraw(() => {
+    $("title").replaceChildren(field("film-title", film.title, "Film title", (t) => edit({ op: "set_title", title: t })));
+    const story = field("story", film.story, "Your story", (t) => edit({ op: "set_story", story: t }), { long: true, empty: true });
+    (story as HTMLTextAreaElement).rows = 14;
+    $("story").replaceChildren(story);
+  });
+  player.load(timeline);
+  $<HTMLInputElement>("voices-on").checked = film.voices;
+  showStrip(timeline);
+  redraw(() => showItems(film));
+  script.show(film);
+  title();
+}
 
 function connect() {
   socket = new WebSocket(`ws://${location.host}/live`);
-  socket.onclose = () => { say("Lost the server. Reconnecting…"); setTimeout(connect, 1500); };
+  socket.onopen = () => { say(""); route(); };
+  socket.onclose = () => { say("Lost the server. Reconnecting…", true); setTimeout(connect, 1500); };
   socket.onmessage = (e) => {
     const msg = JSON.parse(e.data);
-    if (msg.type === "film") {
-      timeline = compile(msg.film);
-      scrub.max = String(timeline.duration);
-      now = Math.min(now, timeline.duration);
-      theater.load(msg.film);
-      showScript(msg.film);
-      if (msg.change) say(`${msg.change.by === "user" ? "You" : "The AI"} ${msg.change.what}.`);
-      else if ($("status").textContent?.startsWith("Lost")) say("");
+    if (msg.type === "library") library = msg.library;
+    else if (msg.type === "films") {
+      films = msg.films;
+      showHome(films, theater, {
+        open: (file) => { if (file === openFile) location.hash = "#film"; else { goToFilm = true; send({ type: "open", file }); } },
+        duplicate: (file) => send({ type: "duplicate", file }), trash: (file) => send({ type: "trash", file }),
+      });
+      if (timeline) theater.load(timeline.film);
       draw();
-    } else if (msg.type === "play") playBeat(msg.beat);
-    else if (msg.type === "error") say(msg.message);
+    } else if (msg.type === "film") {
+      if (msg.file !== openFile) { setPlaying(false); now = 0; openFile = msg.file; }
+      showFilm(msg.film);
+      const staged = timeline!.scenes.find((s) => s.scene.id === goToScene);
+      if (msg.change && (staged || goToFilm)) {
+        setPlaying(false);
+        if (staged) now = staged.start;
+        goToScene = ""; goToFilm = false;
+        location.hash = "#film";
+        showTab("script-tab");
+      }
+      // Your own changes are already in front of you.
+      if (msg.change?.by === "llm") say(`The AI ${msg.change.what}.`);
+      draw();
+      if (playing) hear(); // times may have moved
+    } else if (msg.type === "voices") {
+      $("voices-note").textContent = msg.problem || (!msg.installed ? "Voices aren't installed. Run: npm run voices" : msg.left ? `Voicing ${msg.left} line${msg.left === 1 ? "" : "s"}…` : "");
+    } else if (msg.type === "saved") say("Saved to your library.");
+    else if (msg.type === "play") { location.hash = "#film"; playBeat(msg.beat); }
+    else if (msg.type === "error") { goToScene = ""; goToFilm = false; say(msg.message); }
     else if (msg.type === "snapshot" && timeline) {
       theater.draw(frameAt(timeline, msg.t)!);
       send({ type: "snapshot", id: msg.id, png: theater.png() });
@@ -116,4 +270,6 @@ function connect() {
     }
   };
 }
+let goToFilm = false;
+route();
 connect();
