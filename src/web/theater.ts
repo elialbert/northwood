@@ -231,13 +231,20 @@ export class Theater {
       }
       view.root.visible = !s.hidden;
       view.root.zIndex = s.y;
-      const held = frame.props.find((p) => p.heldBy === s.id);
+      const held = frame.props.find((p) => p.heldBy === s.id && !p.pass);
       view.hold(held && this.film!.props.find((p) => p.id === held.id));
       view.update(s, frame.t, this.film!.cast.findIndex((c) => c.id === s.id));
     });
     for (const view of this.props.values()) view.visible = false;
     for (const p of frame.props) {
-      if (p.heldBy !== null) continue;
+      if (p.heldBy !== null && !p.pass) continue;
+      const grip = PROPS[this.film!.props.find((x) => x.id === p.id)!.kind].grip;
+      const hand = (who: string) => { const s = frame.puppets.find((x) => x.id === who)!, h = this.film!.cast.find((c) => c.id === who)!.puppet.height; return { x: s.x + s.facing * 78 * h, y: s.y - 96 * h + grip }; };
+      let at = p.heldBy === null ? p : hand(p.heldBy);
+      if (p.heldBy !== null) { // changing hands: a small arc from one to the other
+        const from = typeof p.pass!.from === "string" ? hand(p.pass!.from) : p.pass!.from, k = p.pass!.p;
+        at = { x: from.x + (at.x - from.x) * k, y: from.y + (at.y - from.y) * k - Math.sin(Math.PI * k) * 24 };
+      }
       let view = this.props.get(p.id);
       if (!view) {
         const { kind, color, accent } = this.film!.props.find((x) => x.id === p.id)!;
@@ -246,9 +253,10 @@ export class Theater {
         this.puppetLayer.addChild(view);
       }
       view.visible = true;
-      view.position.set(p.x, p.y);
-      view.scale.set(p.flat ? 1.25 : 1, p.flat ? 0.2 : 1);
-      view.zIndex = p.y + 1; // in front of someone standing level with it
+      const flat = p.heldBy === null && p.flat;
+      view.position.set(at.x, at.y);
+      view.scale.set(flat ? 1.25 : 1, flat ? 0.2 : 1);
+      view.zIndex = p.heldBy === null ? p.y + 1 : 1e4; // in front of someone standing level with it
     }
     const { x, y, zoom } = frame.camera;
     this.world.scale.set(zoom);

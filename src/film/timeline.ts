@@ -75,7 +75,7 @@ export type PuppetState = Pose & { id: string; walking: boolean; talking: boolea
   hidden: boolean;
 };
 /** Held props are drawn in the holder's hand, so only loose ones need a place. */
-export type PropState = { id: string; heldBy: string } | { id: string; heldBy: null; x: number; y: number; flat: boolean };
+export type PropState = { id: string; heldBy: string; /** Still on its way: from a hand or the floor, p from 0 to 1. */ pass?: { from: string | { x: number; y: number }; p: number } } | { id: string; heldBy: null; x: number; y: number; flat: boolean };
 export type Frame = {
   t: number; sceneId: string; beatId: string | null; set: StageSet; puppets: PuppetState[]; props: PropState[];
   camera: { x: number; y: number; zoom: number };
@@ -129,9 +129,10 @@ export function darkAt(ts: TimedScene, t: number): number {
   return dark;
 }
 
+const PASS = 0.4; // seconds for a prop to change hands
 const BESIDE = 105; // how far a loose prop sits from its mark, or from whoever put it down
 
-function propsAt(ts: TimedScene, t: number): PropState[] {
+function propsAt(ts: TimedScene, t: number, settled = false): PropState[] {
   // Squashed once someone has landed a jump on it, until it is picked up.
   const loose = (id: string, x: number, y: number, since: number): PropState => ({ id, heldBy: null, x, y, flat: ts.cues.some(({ cue, end }) => {
     if (cue.type !== "act" || cue.action !== "jump" || end > t || end < since) return false;
@@ -140,7 +141,12 @@ function propsAt(ts: TimedScene, t: number): PropState[] {
   }) });
   return ts.scene.props.map((p): PropState => {
     const last = ts.cues.findLast(({ cue, start }) => start <= t && (cue.type === "take" || cue.type === "put") && cue.prop === p.prop);
-    if (last?.cue.type === "take") return { id: p.prop, heldBy: last.cue.who };
+    if (last?.cue.type === "take") {
+      const held = { id: p.prop, heldBy: last.cue.who };
+      if (settled || t - last.start >= PASS) return held;
+      const was = propsAt(ts, last.start - 1e-6, true).find((x) => x.id === p.prop)!;
+      return { ...held, pass: { from: was.heldBy ?? { x: (was as { x: number }).x, y: (was as { y: number }).y }, p: ease((t - last.start) / PASS) } };
+    }
     if (last?.cue.type === "put") {
       const { x, y } = placeAt(ts, last.cue.who, last.start);
       return loose(p.prop, x + BESIDE * facingAt(ts, last.cue.who, last.start), y, last.start);

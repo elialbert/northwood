@@ -48,6 +48,7 @@ export class Store {
 
   /** Remember the film as it is now, unless a take already has it. */
   keepTake(label: string) {
+    if (!this.film.scenes.length) return; // nothing to go back to yet
     const now = picture(this.film);
     if (this.takes.some((t) => picture(t.film) === now)) return;
     this.takes = [...this.takes, { label, film: this.film }].slice(-TAKES);

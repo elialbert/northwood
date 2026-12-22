@@ -14,6 +14,7 @@
       <p>Make short films in a paper toy theater. You bring the story; the puppets do as they're told.</p>
       <button id="new-film" class="main">Start a new film</button>
     </header>
+    <p id="quick-link"><a href="#quick">In a hurry? Paste a scene, get a video.</a></p>
     <ol id="steps">
       <li><b>Open the toy box.</b> Pick a set, some characters, and a prop or two.</li>
       <li><b>Say what happens.</b> A few messy lines will do. Your crew stages it.</li>
@@ -21,6 +22,20 @@
     </ol>
     <h2>Your films</h2>
     <div id="film-list"></div>
+  </div>
+  <div id="oneshot" hidden>
+    <p><a href="#">← All films</a></p>
+    <h1>Paste a scene, get a video</h1>
+    <form id="oneshot-form">
+      <textarea id="oneshot-text" rows="8" aria-label="Your scene" placeholder="A bear wants to eat the cake. A mouse says it's for later.&#10;- it's always later&#10;- fine. one bite&#10;The bear eats the whole thing. The mouse stares at the empty floor."></textarea>
+      <div class="add"><button id="oneshot-go" class="main">Make it</button><label><input type="checkbox" id="oneshot-subs" checked> Subtitles</label><span class="gap"></span><button type="button" id="oneshot-stop" hidden>Stop</button></div>
+    </form>
+    <p id="oneshot-line" role="status"></p>
+    <progress id="oneshot-progress" max="1" hidden></progress>
+    <div id="oneshot-done" hidden>
+      <video id="oneshot-video" controls playsinline loop></video>
+      <div class="add"><a id="oneshot-mp4" class="button">Download video</a><a id="oneshot-gif" class="button">Download GIF</a><a href="#film">Give it notes</a></div>
+    </div>
   </div>
   <div id="film" hidden>
     <main>
@@ -81,7 +96,7 @@
     <h1 id="export-title">Exporting</h1>
     <progress id="export-progress" max="1"></progress>
     <p id="export-note" role="status"></p>
-    <div class="add"><a id="export-link" class="button main" hidden>Download the film</a><button id="export-close">Stop</button></div>
+    <div class="add"><a id="export-link" class="button main" hidden>Download the film</a><a id="export-gif" class="button" hidden>GIF</a><button id="export-close">Stop</button></div>
   </dialog>
   <p id="status" role="status"></p>
   <dialog id="staging" aria-labelledby="staging-title">

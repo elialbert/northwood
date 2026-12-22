@@ -10,6 +10,7 @@ over MCP. Plans and decisions: `docs/STAGING.md` and `docs/SOUND.md`.
 - The main flow: pick toys, say what happens, press "Action!", watch, send a note,
   watch again. Each note runs the user's own Claude Code in the background
   (`src/server/crew.ts`) with Northwood's tools only. The page picks the model.
+- Paste a scene at `#quick` and get an MP4 and a GIF. It makes a normal film too.
 - Takes: every note that changes something makes one; flip between them freely.
   They live in `films/takes/`. The script editor is behind "Backstage".
 - Wishes: what the crew couldn't do goes in `library/wishes.local.md`.
@@ -46,7 +47,6 @@ tools, with a made-up story. It needed no retries. What it showed:
 3. **Whatever tests 1 and 3 ask for:** more parts, gestures, or tunes.
 
 4. **Gestures as data:** let the crew invent and save new gestures without code.
-5. **One and done:** paste a scene into a box, get a short video or GIF back.
 
 The rules stay fixed (paper puppets, one stage, one look, named marks) and the toy
 box grows. Anything added must work for every film. Leave accounts and hosting.

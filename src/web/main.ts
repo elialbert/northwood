@@ -80,9 +80,11 @@ const script = new Script({
 
 // ---- which page: the address keeps it across reloads
 function route() {
-  const home = location.hash !== "#film";
+  const film = location.hash === "#film", quick = location.hash === "#quick", home = !film && !quick;
   $("home").hidden = !home;
-  $("film").hidden = home;
+  $("film").hidden = !film;
+  $("oneshot").hidden = !quick;
+  if (!film) setPlaying(false);
   if (home) { setPlaying(false); if (socket?.readyState === WebSocket.OPEN) send({ type: "films" }); }
   title();
 }
@@ -173,28 +175,78 @@ async function record(beat: string, cue: number, text: string) {
 
 // ---- export
 let exporting = false;
+/** Draws the open film to a file. Null if stopped. */
+async function render(progress: (p: number) => void, stopped: () => boolean): Promise<string | null> {
+  setPlaying(false);
+  exporting = true;
+  try { return await exportFilm(timeline!.film, theater, progress, stopped); }
+  finally { exporting = false; if (timeline) theater.load(timeline.film); draw(); }
+}
+
+// ---- paste a scene, get a video
+let shot: "" | "staging" | "ready" | "drawing" = "";
+const shotSay = (t: string) => { $("oneshot-line").textContent = t; };
+function shotEnd(text: string) {
+  shot = ""; shotSay(text);
+  $("oneshot-progress").hidden = $("oneshot-stop").hidden = true;
+  $<HTMLButtonElement>("oneshot-go").disabled = false;
+}
+$<HTMLFormElement>("oneshot-form").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $<HTMLTextAreaElement>("oneshot-text").value.trim();
+  if (!text || shot || exporting) return;
+  if (socket.readyState !== WebSocket.OPEN) return shotSay("Not connected. Try again in a moment.");
+  shot = "staging";
+  $("oneshot-done").hidden = true; $("oneshot-stop").hidden = false;
+  $<HTMLButtonElement>("oneshot-go").disabled = true;
+  shotSay("Listening…");
+  send({ type: "quick", text, model: notes.model });
+};
+$("oneshot-stop").onclick = () => { if (shot === "staging") send({ type: "stop" }); shotEnd("Stopped. What there was is in your films."); };
+async function shotDraw() {
+  if (shot !== "ready" || voicing || !timeline?.duration) return;
+  shot = "drawing";
+  const bar = $<HTMLProgressElement>("oneshot-progress"), subs = theater.subtitles;
+  bar.hidden = false; bar.value = 0;
+  shotSay(`Filming “${timeline.film.title}”. Keep this page open.`);
+  theater.subtitles = $<HTMLInputElement>("oneshot-subs").checked;
+  try {
+    const file = await render((p) => { bar.value = p; }, () => shot !== "drawing");
+    if (!file) return;
+    const gif = file.replace(/mp4$/, "gif");
+    $<HTMLVideoElement>("oneshot-video").src = `/export/${file}`;
+    for (const [id, name] of [["oneshot-mp4", file], ["oneshot-gif", gif]] as const) { $<HTMLAnchorElement>(id).href = `/export/${name}`; $<HTMLAnchorElement>(id).download = name; }
+    $("oneshot-done").hidden = false;
+    shotEnd(`“${timeline!.film.title}” is ready.`);
+  } catch (e) { shotEnd(e instanceof Error ? e.message : String(e)); }
+  finally { theater.subtitles = subs; draw(); }
+}
+function shotCrew(s: { busy: boolean; doing: string; problem: string; reply: string }) {
+  if (shot !== "staging") return;
+  if (s.problem) shotEnd(s.problem);
+  else if (s.busy && s.doing) shotSay(`${s.doing}…`);
+  else if (!s.busy && s.reply) shotEnd(s.reply); // answered without staging anything
+}
 $("export").onclick = async () => {
   if (!timeline?.duration || exporting) return;
-  setPlaying(false);
   const box = $<HTMLDialogElement>("exporting"), link = $<HTMLAnchorElement>("export-link"), bar = $<HTMLProgressElement>("export-progress");
   const note = (t: string) => { $("export-note").textContent = t; };
-  exporting = true;
-  link.hidden = true; bar.hidden = false; bar.value = 0;
+  $("export-gif").hidden = link.hidden = true; bar.hidden = false; bar.value = 0;
   $("export-title").textContent = "Exporting"; $("export-close").textContent = "Stop";
   note(`${Math.round(timeline.duration)} seconds of film. Keep this page open.`);
   box.showModal();
   try {
-    const file = await exportFilm(timeline.film, theater, (p) => { bar.value = p; }, () => !box.open);
+    const file = await render((p) => { bar.value = p; }, () => !box.open);
     if (file) {
       link.href = `/export/${file}`; link.download = file; link.hidden = false;
+      const gif = $<HTMLAnchorElement>("export-gif");
+      gif.href = `/export/${file.replace(/mp4$/, "gif")}`; gif.download = file.replace(/mp4$/, "gif"); gif.hidden = false;
       $("export-title").textContent = "Your film is ready";
       note(`Saved as films/exports/${file}`);
     }
   } catch (e) { $("export-title").textContent = "The export didn't work"; note(e instanceof Error ? e.message : String(e)); }
-  exporting = false; bar.hidden = true;
+  bar.hidden = true;
   $("export-close").textContent = "Close";
-  if (timeline) theater.load(timeline.film);
-  draw();
 };
 $("export-close").onclick = () => $<HTMLDialogElement>("exporting").close();
 $("undo").onclick = () => send({ type: "undo" });
@@ -299,14 +351,16 @@ function connect() {
     } else if (msg.type === "voices") {
       canSpeak = msg.installed;
       voicing = msg.left > 0;
+      if (shot === "ready" && voicing) shotSay(`Recording ${msg.left} line${msg.left === 1 ? "" : "s"}…`);
       showWork();
+      void shotDraw();
       offerVoices();
       $("voices-note").textContent = msg.problem || (!msg.installed ? "Voices aren't installed. Run: npm run voices" : msg.left ? `Voicing ${msg.left} line${msg.left === 1 ? "" : "s"}…` : "");
-    } else if (msg.type === "crew") notes.crew(msg);
-    else if (msg.type === "show") { toShow = msg.beats; showWork(); }
+    } else if (msg.type === "crew") { notes.crew(msg); shotCrew(msg); }
+    else if (msg.type === "show") { toShow = msg.beats; if (shot === "staging") shot = "ready"; showWork(); void shotDraw(); }
     else if (msg.type === "saved") say("Saved to your library.");
     else if (msg.type === "play") { location.hash = "#film"; playBeat(msg.beat); }
-    else if (msg.type === "error") { goToScene = ""; goToFilm = false; say(msg.message); }
+    else if (msg.type === "error") { if (shot === "staging") shotEnd(msg.message); goToScene = ""; goToFilm = false; say(msg.message); }
     else if (msg.type === "snapshot" && timeline) {
       theater.draw(frameAt(timeline, msg.t)!);
       send({ type: "snapshot", id: msg.id, png: theater.png() });

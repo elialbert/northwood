@@ -37,6 +37,7 @@ const FromBrowser = z.discriminatedUnion("type", [
   z.object({ type: z.literal("duplicate"), file: z.string() }),
   z.object({ type: z.literal("new"), title: z.string().trim().min(1), story: z.string(), stage: Edit, model: z.enum(MODELS) }),
   z.object({ type: z.literal("note"), text: z.string().trim().min(1).max(8000), beat: z.string().nullable(), model: z.enum(MODELS) }),
+  z.object({ type: z.literal("quick"), text: z.string().trim().min(1).max(8000), model: z.enum(MODELS) }),
   z.object({ type: z.literal("stop") }),
   z.object({ type: z.literal("take"), n: z.number().int().min(0) }),
   z.object({ type: z.literal("save"), kind: z.enum(["characters", "sets", "props"]), id: z.string() }),
@@ -119,7 +120,10 @@ http.on("upgrade", (req, socket, head) => {
         if (msg.type === "edit") store.edit(msg.edit, "user");
         else if (msg.type === "undo") store.undo("user");
         else if (msg.type === "note") crew.note({ text: msg.text, beat: msg.beat, model: msg.model });
-        else if (msg.type === "stop") crew.stop();
+        else if (msg.type === "quick") {
+          store.open(store.create(Film.parse({ version: 1, title: "Untitled", story: msg.text, cast: [], sets: [], scenes: [], voices: installed() })));
+          crew.note({ text: "Stage my story, all of it, and finish it: this goes straight to a video. Nothing is picked yet, so choose the set, characters and props yourself. Under 30 seconds unless my lines need longer.", beat: null, model: msg.model });
+        } else if (msg.type === "stop") crew.stop();
         else if (msg.type === "take") store.useTake(msg.n);
         else if (msg.type === "open") store.open(msg.file);
         else if (msg.type === "record") sound.record(msg.beat, msg.cue, msg.text, Buffer.from(msg.wav, "base64"));

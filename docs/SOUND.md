@@ -36,3 +36,9 @@
   effect is a cue, like a line, but takes no time: add a pause to let it ring.
 - **The page and the export share one bed.** `bed()` renders the whole film's music,
   ambience and effects as one clip. Music drops under speech.
+
+## Video and GIF
+
+The page draws and the server encodes. `/export/<name>.gif` is made from the
+finished MP4 the first time it's asked for: 640 wide, 12 frames a second, with
+whatever subtitles the video has. `#quick` does the whole trip from pasted text.

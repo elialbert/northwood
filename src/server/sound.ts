@@ -131,7 +131,16 @@ export class Sound {
     const send = (code: number, body: object) => { res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(body)); return true; };
     const file = (path: string, type: string, extra = {}) => {
       if (!existsSync(path)) return send(404, { error: "That file is gone." });
-      res.writeHead(200, { "content-type": type, "content-length": statSync(path).size, ...extra });
+      // Phones only play a video they can ask for in pieces.
+      const { size } = statSync(path), range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
+      if (range) {
+        const from = Number(range[1]), to = Math.min(size - 1, range[2] ? Number(range[2]) : size - 1);
+        if (from > to) { res.writeHead(416, { "content-range": `bytes */${size}` }).end(); return true; }
+        res.writeHead(206, { "content-type": type, "content-length": to - from + 1, "content-range": `bytes ${from}-${to}/${size}`, ...extra });
+        createReadStream(path, { start: from, end: to }).pipe(res);
+        return true;
+      }
+      res.writeHead(200, { "content-type": type, "content-length": size, "accept-ranges": "bytes", ...extra });
       createReadStream(path).pipe(res);
       return true;
     };
@@ -150,7 +159,11 @@ export class Sound {
     }
     if (top !== "export") return false;
     if (req.method === "GET") {
-      if (!/^[a-z0-9-]+\.mp4$/.test(a ?? "")) return send(404, { error: "No such file." });
+      if (!/^[a-z0-9-]+\.(mp4|gif)$/.test(a ?? "")) return send(404, { error: "No such file." });
+      if (a!.endsWith(".gif")) {
+        const problem = await this.gif(join(this.outDir, a!));
+        return problem ? send(500, { error: problem }) : file(join(this.outDir, a!), "image/gif", { "content-disposition": `attachment; filename="${a}"` });
+      }
       return file(join(this.outDir, a!), "video/mp4", { "content-disposition": `attachment; filename="${a}"` });
     }
     if (req.method !== "POST") return send(405, { error: "No." });
@@ -179,6 +192,29 @@ export class Sound {
     }
     renameSync(tmp, join(this.outDir, job.file));
     return send(200, { file: job.file });
+  }
+
+  /** Makes the GIF beside a finished video, the first time it's asked for. Returns a problem, or "". */
+  private gifs = new Map<string, Promise<string>>();
+  private gif(path: string): Promise<string> {
+    const video = path.replace(/gif$/, "mp4");
+    if (existsSync(path)) return Promise.resolve("");
+    if (!existsSync(video)) return Promise.resolve("That video is gone.");
+    let job = this.gifs.get(path);
+    if (!job) {
+      const tmp = `${path}.tmp`;
+      // Puppets move 12 times a second and the paper is flat colour, so this loses little.
+      const ffmpeg = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", video, "-filter_complex",
+        "fps=12,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle", "-f", "gif", tmp], { stdio: ["ignore", "ignore", "pipe"] });
+      let errors = "";
+      ffmpeg.stderr.on("data", (x) => { errors += x; });
+      job = new Promise<string>((done) => {
+        ffmpeg.on("error", () => done("A GIF needs ffmpeg."));
+        ffmpeg.on("close", (code) => { if (code === 0) { renameSync(tmp, path); done(""); } else { rmSync(tmp, { force: true }); done(`ffmpeg failed: ${errors.slice(-300)}`); } });
+      }).finally(() => this.gifs.delete(path));
+      this.gifs.set(path, job);
+    }
+    return job;
   }
 
   private async startExport(body: Buffer, send: (code: number, body: object) => boolean) {

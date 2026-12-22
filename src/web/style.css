@@ -39,6 +39,16 @@ select, input:not([type=range]), textarea { background: var(--bg); border: 1px s
 .cover:hover img { box-shadow: 0 0 0 2px var(--accent); }
 .cover h2 { font-size: 19px; margin-top: 8px; }
 
+a { color: var(--accent); }
+#quick-link { margin-top: 12px; }
+#oneshot { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+#oneshot h1 { font-size: 30px; margin: 18px 0 14px; }
+#oneshot-text { width: 100%; font-size: 17px; line-height: 1.5; resize: vertical; }
+#oneshot-line { font: 17px/1.4 Georgia, serif; margin: 22px 0 10px; min-height: 24px; }
+#oneshot progress { width: 100%; accent-color: var(--accent); }
+#oneshot video { width: 100%; border-radius: 6px; margin-bottom: 8px; }
+#oneshot .add { flex-wrap: wrap; gap: 14px; }
+
 /* Film */
 #film { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 34vw); height: 100vh; }
 #film main { padding: 12px 20px; min-width: 0; overflow-y: auto; }

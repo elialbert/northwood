@@ -92,3 +92,15 @@ test("light passes through dusk, a glide starts where the last shot was, and jum
   assert.equal(at(two + 2).dark, 1);
   assert.equal(at(two + 4.1).dark, 2);
 });
+
+test("a prop travels from hand to hand, then stays", () => {
+  const f = structuredClone(film), scene = f.scenes[0]!, [a, b] = scene.opening.map((o) => o.who) as [string, string];
+  f.props = [{ id: "cup", name: "Cup", kind: "teacup", color: "#ffffff", locked: false }];
+  scene.props = [{ prop: "cup", heldBy: a }];
+  scene.beats = [{ id: "one", summary: "", locked: false, shot: { frame: "wide", on: [] }, cues: [{ type: "take", who: b, prop: "cup", start: "after", delay: 1 }, { type: "pause", seconds: 2, start: "after", delay: 0 }] }];
+  const at = (t: number) => frameAt(compile(f), t)!.props[0]!;
+  assert.deepEqual(at(0.9), { id: "cup", heldBy: a });
+  const mid = at(1.2);
+  assert.ok(mid.heldBy === b && mid.pass?.from === a && Math.abs(mid.pass.p - 0.5) < 0.01);
+  assert.deepEqual(at(1.5), { id: "cup", heldBy: b });
+});
