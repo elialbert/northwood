@@ -1,13 +1,15 @@
 // The film document. This is the whole product: the LLM and the user both edit
 // it, and the player only ever reads it. See docs/DESIGN.md.
 import { z } from "zod";
+import { GAITS, GESTURES, listing, POSES, type GaitName, type GestureName, type PoseName } from "./acting.ts";
 
 export const STAGE = { width: 1600, height: 900 } as const;
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "lowercase letters, digits and dashes");
 const color = z.string().regex(/^#[0-9a-f]{6}$/i, "a hex colour like #c96f4a");
 
-export const Emotion = z.enum(["neutral", "happy", "sad", "angry", "surprised", "worried"]);
+export const Emotion = z.enum(["neutral", "happy", "sad", "angry", "surprised", "worried",
+  "excited", "laughing", "smug", "mischievous", "determined", "in-love", "embarrassed", "confused", "suspicious", "disgusted", "scared", "crying", "bored", "sleepy", "asleep", "dizzy", "dead"]);
 export type Emotion = z.infer<typeof Emotion>;
 
 // The names Kokoro gives its voices: American or British, then female or male.
@@ -29,8 +31,13 @@ export const Ambience = z.enum(["none", "waves", "wind", "crickets", "birds", "f
 export type Ambience = z.infer<typeof Ambience>;
 export const Effect = z.enum(["knock", "creak", "bell", "ding", "splash", "thunder", "boing", "pop", "whoosh", "crash", "sparkle", "gulp", "drumroll", "fail"]);
 export type Effect = z.infer<typeof Effect>;
-export const Gesture = z.enum(["nod", "shake", "jump", "bow", "lean", "spin", "shiver", "tear"]);
+// What these look like, and what the AI is told about them, is in acting.ts.
+export const Gesture = z.enum(Object.keys(GESTURES) as [GestureName, ...GestureName[]]);
 export type Gesture = z.infer<typeof Gesture>;
+export const Pose = z.enum(Object.keys(POSES) as [PoseName, ...PoseName[]]);
+export type Pose = z.infer<typeof Pose>;
+export const Gait = z.enum(Object.keys(GAITS) as [GaitName, ...GaitName[]]);
+export type Gait = z.infer<typeof Gait>;
 
 // The parts kit. Characters are assembled from these; nobody draws freehand.
 export const Puppet = z.object({
@@ -116,12 +123,16 @@ export const Cue = z.discriminatedUnion("type", [
     type: z.literal("line"), who: id, text: z.string().min(1), ...timing,
     audio: Audio.optional().describe("set by the app, never by you; its duration replaces the estimate"),
   }),
-  z.object({ type: z.literal("move"), who: id, to: id.describe("a mark in this scene's set"), pace: z.enum(["slow", "walk", "run"]).default("walk"), ...timing }),
+  z.object({ type: z.literal("move"), who: id, to: id.describe("a mark in this scene's set"), pace: z.enum(["slow", "walk", "run"]).default("walk").describe("how fast"),
+    how: Gait.optional().describe(`the manner, walk if left out: ${listing(GAITS)}`), ...timing }),
   z.object({ type: z.literal("emote"), who: id, emotion: Emotion, ...timing }),
   z.object({ type: z.literal("face"), who: id, toward: z.union([z.enum(["left", "right"]), id]).describe("left, right, or a character id"), ...timing }),
   z.object({ type: z.literal("take"), who: id, prop: id.describe("on the floor or in someone's hand; walk over to it first"), ...timing }),
   z.object({ type: z.literal("put"), who: id, prop: id.describe("set down where they stand"), ...timing }),
-  z.object({ type: z.literal("act"), who: id, action: Gesture.describe("shake is no; lean is toward where they face; tear is one tear rolling down; a jump that lands on a loose prop squashes it"), ...timing }),
+  z.object({ type: z.literal("eat"), who: id, prop: id.describe("must be in their hand; it's gone after three bites"), ...timing }),
+  z.object({ type: z.literal("throw"), who: id, prop: id.describe("must be in their hand"), to: id.describe("a character, who catches it, or a mark; an off-stage mark throws it away"), ...timing }),
+  z.object({ type: z.literal("act"), who: id, action: Gesture.describe(`plays once. Those that touch reach whoever is in front, so face them first. ${listing(GESTURES)}`), ...timing }),
+  z.object({ type: z.literal("pose"), who: id, pose: Pose.describe(`held until changed, and gestures still work in it. One body, one hands and one head pose can be held together. Moving ends sitting, lying and the like, unless they slide. ${listing(POSES)}`), ...timing }),
   z.object({ type: z.literal("sound"), sound: Effect.describe("takes no time itself; pause after it to let it ring"), ...timing }),
   z.object({ type: z.literal("light"), to: z.enum(["day", "dusk", "night"]).describe("day is the set as painted"), seconds: z.number().min(0.1).max(10).default(3).describe("how long the change takes"), ...timing }),
   z.object({ type: z.literal("pause"), seconds: z.number().min(0.1).max(10), ...timing }),
@@ -150,6 +161,7 @@ export const Scene = z.object({
   music: Music.default("none").describe("plays under the whole scene, quieter under speech"),
   opening: z.array(z.object({
     who: id, at: id, facing: z.enum(["left", "right"]).default("right"), emotion: Emotion.default("neutral"),
+    poses: z.array(Pose).max(3).optional().describe("poses they're already in, such as sit"),
   })).describe("where everyone is when the scene starts; use an off-stage mark for later entrances"),
   props: z.array(z.union([
     z.object({ prop: id, at: id.describe("a mark; it stands just to the right of it") }).strict(),
@@ -201,6 +213,7 @@ export function problems(film: Film): string[] {
     for (const o of scene.opening) { who(`scene ${scene.id} opening`, o.who); mark(`scene ${scene.id} opening`, o.at); }
     // Cues start in the order they're written, so holders can be followed in order.
     const holder = new Map<string, string | null>();
+    const eaten = new Set<string>();
     const take = (where: string, x: string, prop: string) => {
       const has = [...holder].find(([p, h]) => h === x && p !== prop)?.[0];
       if (has) out.push(`${where}: ${x} is already holding ${has}, and has one hand`);
@@ -219,11 +232,19 @@ export function problems(film: Film): string[] {
       for (const cue of beat.cues) {
         if ("who" in cue) who(where, cue.who);
         if (cue.type === "move") mark(where, cue.to);
-        if (cue.type === "take" || cue.type === "put") {
+        if ("prop" in cue) {
           if (!holder.has(cue.prop)) out.push(`${where}: ${cue.prop} is not in this scene's props`);
+          else if (eaten.has(cue.prop)) out.push(`${where}: ${cue.prop} has been eaten`);
           else if (cue.type === "take") take(where, cue.who, cue.prop);
-          else if (holder.get(cue.prop) !== cue.who) out.push(`${where}: ${cue.who} isn't holding ${cue.prop}, so can't put it down`);
-          else holder.set(cue.prop, null);
+          else if (holder.get(cue.prop) !== cue.who) out.push(`${where}: ${cue.who} isn't holding ${cue.prop}, so can't ${{ put: "put it down", eat: "eat it", throw: "throw it" }[cue.type]}`);
+          else if (cue.type === "throw" && onStage.has(cue.to)) {
+            if (cue.to === cue.who) out.push(`${where}: ${cue.who} can't throw ${cue.prop} to themselves`);
+            else take(where, cue.to, cue.prop);
+          } else {
+            if (cue.type === "throw") mark(where, cue.to);
+            if (cue.type === "eat") eaten.add(cue.prop);
+            holder.set(cue.prop, null);
+          }
         }
         if (cue.type === "face" && cue.toward !== "left" && cue.toward !== "right") who(where, cue.toward);
       }

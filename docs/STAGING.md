@@ -88,8 +88,18 @@ Everything a person needs must be possible in the page, without the AI.
 
 # Acting and the workshop
 
-- **Gestures** are a cue, `act`: nod, shake, jump, bow, lean, spin, shiver, tear. They
-  move the whole puppet, since it has no arms, and play as part of `frameAt`.
+- **Acting is tables of data** in `src/film/acting.ts`: gestures (`act`, play once),
+  poses (`pose`, held until changed) and gaits (`how` on a move). Each entry is a name,
+  a few words for the AI, and a pure function giving where the body, head and hands are.
+  The schema, the AI's instructions, the script editor and the tests read the tables,
+  so adding one is adding one line.
+- **Poses have three slots**, body, hands and head, so someone can sit, fold their arms
+  and look up at once. Moving ends sitting, lying and the like, unless they `slide`.
+- **Hands are paper mittens with no arms.** They show only when used.
+- **Gestures that touch** (hug, bonk, high-five) reach whoever is in front, wherever
+  they stand. If both reach, each goes half way.
+- **Props can be eaten or thrown**, to a person who catches it, or to a mark. An eaten
+  prop is gone for the rest of the scene.
 - **Close shots show only the people they're on.** Puppets stand near each other, so
   otherwise every close-up has half a neighbour in it.
 - **Surprise settles.** The open mouth lasts about a second.

@@ -45,8 +45,17 @@ export function field(key: string, value: string, label: string, save: (text: st
   return input;
 }
 
-export function select(key: string, label: string, value: string, options: [value: string, text: string][], change: (v: string) => void) {
-  const s = el("select", { ariaLabel: label }, ...options.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === value })));
+export function select(key: string, label: string, value: string, options: [value: string, text: string, group?: string][], change: (v: string) => void) {
+  const s = el("select", { ariaLabel: label });
+  const groups = new Map<string, HTMLElement>();
+  for (const [v, t, group] of options) {
+    let into: HTMLElement = s;
+    if (group) {
+      into = groups.get(group) ?? el("optgroup", { label: group });
+      if (!groups.has(group)) { groups.set(group, into); s.append(into); }
+    }
+    into.append(el("option", { value: v, textContent: t, selected: v === value }));
+  }
   s.dataset.key = key;
   s.onchange = () => change(s.value);
   return s;

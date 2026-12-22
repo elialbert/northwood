@@ -1,13 +1,20 @@
 // The script tab: every scene, beat and cue, all editable by hand.
+import { GAITS, GESTURES, POSES } from "../film/acting.ts";
 import { applyEdit, type Edit } from "../film/edits.ts";
-import { Effect, Emotion, Gesture, Music, type Beat, type Cue, type Film, type Scene } from "../film/schema.ts";
+import { Effect, Emotion, Music, type Beat, type Cue, type Film, type Scene } from "../film/schema.ts";
 import { readScript } from "../film/script.ts";
 import { freeId, placeholder } from "../film/staging.ts";
 import { $, BLANK, button, el, field, redraw, select } from "./dom.ts";
 
 type Kind = Cue["type"];
-const VERB: Record<Kind, string> = { line: "says", move: "goes to", emote: "feels", face: "turns to", act: "does a", sound: "Sound of", light: "Light turns to", take: "picks up", put: "puts down", pause: "Pause" };
-const ACTIONS: [Kind, string][] = [["move", "Move"], ["emote", "Change expression"], ["act", "Gesture"], ["face", "Turn"], ["take", "Pick up a prop"], ["put", "Put down a prop"], ["sound", "Sound effect"], ["light", "Change the light"], ["pause", "Pause"]];
+const VERB: Record<Kind, string> = { line: "says", move: "goes to", emote: "feels", face: "turns to", act: "does a", pose: "holds a pose:", eat: "eats", throw: "throws", sound: "Sound of", light: "Light turns to", take: "picks up", put: "puts down", pause: "Pause" };
+const ACTIONS: [Kind, string][] = [["move", "Move"], ["emote", "Change expression"], ["act", "Gesture"], ["pose", "Pose"], ["face", "Turn"], ["take", "Pick up a prop"], ["put", "Put down a prop"], ["eat", "Eat a prop"], ["throw", "Throw a prop"], ["sound", "Sound effect"], ["light", "Change the light"], ["pause", "Pause"]];
+const PROP_CUES = new Set<Kind>(["take", "put", "eat", "throw"]);
+type Option = [value: string, text: string, group?: string];
+const plain = (x: string) => x.replaceAll("-", " ");
+const GESTURE_OPTIONS = Object.entries(GESTURES).map(([k, v]): Option => [k, plain(k), v.group]);
+const POSE_OPTIONS = Object.entries(POSES).map(([k, v]): Option => [k, plain(k), { body: "Body", hands: "Hands", head: "Head" }[v.slot]]);
+const GAIT_OPTIONS = Object.keys(GAITS).map((k): Option => [k, k === "walk" ? "normally" : plain(k)]);
 const base = { start: "after", delay: 0 } as const;
 
 export class Script {
@@ -108,7 +115,10 @@ export class Script {
       ...scene.opening.map((o, i) => el("div", { className: "cue" }, el("b", { textContent: this.name(o.who) }),
         select(`open:${scene.id}:${o.who}:at`, "Place", o.at, marks, (v) => save((h) => { h.opening[i]!.at = v; })),
         select(`open:${scene.id}:${o.who}:face`, "Facing", o.facing, [["left", "faces left"], ["right", "faces right"]], (v) => save((h) => { h.opening[i]!.facing = v as "left" | "right"; })),
-        select(`open:${scene.id}:${o.who}:mood`, "Expression", o.emotion, Emotion.options.map((x) => [x, x]), (v) => save((h) => { h.opening[i]!.emotion = v as Emotion; })))),
+        select(`open:${scene.id}:${o.who}:mood`, "Expression", o.emotion, Emotion.options.map((x) => [x, plain(x)]), (v) => save((h) => { h.opening[i]!.emotion = v as Emotion; })),
+        select(`open:${scene.id}:${o.who}:pose`, "Pose", o.poses?.find((x) => POSES[x].slot === "body") ?? "stand", POSE_OPTIONS.filter(([, , group]) => group === "Body"), (v) => save((h) => {
+          h.opening[i]!.poses = [v as keyof typeof POSES, ...(o.poses ?? []).filter((x) => POSES[x].slot !== "body")];
+        })))),
       ...scene.props.map((p, i) => el("div", { className: "cue" }, el("b", { textContent: film.props.find((x) => x.id === p.prop)!.name }),
         select(`open:${scene.id}:${p.prop}:where`, "Place", "at" in p ? `at:${p.at}` : `in:${p.heldBy}`,
           [...marks.map(([id, d]): [string, string] => [`at:${id}`, d]), ...scene.opening.map((o): [string, string] => [`in:${o.who}`, `held by ${this.name(o.who)}`])],
@@ -133,7 +143,7 @@ export class Script {
       ...beat.cues.map((c, n) => this.cue(scene, beat, c, n)),
       el("footer", {},
         button("+ Line", () => this.addLine(scene, beat, beat.cues.length), "Add a line", "quiet"),
-        select(`add:${beat.id}`, "Add an action", "", [["", "+ Action"], ...ACTIONS.filter(([k]) => (k !== "take" && k !== "put") || scene.props.length)], (v) => this.addAction(scene, beat, v as Kind)),
+        select(`add:${beat.id}`, "Add an action", "", [["", "+ Action"], ...ACTIONS.filter(([k]) => !PROP_CUES.has(k) || scene.props.length)], (v) => this.addAction(scene, beat, v as Kind)),
         select(`shot:${beat.id}`, "Shot", shot, shots, (v) => this.change(beat.id, (b) => {
           const [frame, on] = v.split(":");
           b.shot = { ...b.shot, frame: frame as Beat["shot"]["frame"], on: on ? on.split(",") : [] };
@@ -163,23 +173,25 @@ export class Script {
       : type === "sound" ? [{ type, sound: "knock", ...base }]
       : type === "light" ? [{ type, to: "dusk", seconds: 3, ...base }]
       : type === "act" ? [{ type, who: who[0]!, action: "nod", ...base }]
+      : type === "pose" ? [{ type, who: who[0]!, pose: "sit", ...base }]
       : type === "move" ? [{ type, who: who[0]!, to: film.sets.find((s) => s.id === scene.set)!.marks.find((m) => m.x > 0)!.id, pace: "walk", ...base }]
       : type === "emote" ? [{ type, who: who[0]!, emotion: "happy", ...base }]
       : type === "face" ? [{ type, who: who[0]!, toward: who[1] ?? "left", ...base }]
-      : type === "take" || type === "put" ? scene.props.flatMap((p) => who.map((w): Cue => ({ type, who: w, prop: p.prop, ...base }))) : [];
+      : type === "throw" ? scene.props.flatMap((p) => who.flatMap((w) => [...who.filter((x) => x !== w), film.sets.find((s) => s.id === scene.set)!.marks[0]!.id].map((to): Cue => ({ type, who: w, prop: p.prop, to, ...base }))))
+      : type === "take" || type === "put" || type === "eat" ? scene.props.flatMap((p) => who.map((w): Cue => ({ type, who: w, prop: p.prop, ...base }))) : [];
     // For props, use the first person and prop for whom it's possible at this point.
     const works = tries.find((cue) => {
       try { applyEdit(film, { op: "put_beat", scene: scene.id, beat: { ...beat, cues: [...beat.cues, cue] } }, "user"); return true; } catch { return false; }
     });
     if (works) this.change(beat.id, (b) => { b.cues.push(works); });
-    else { this.act.say(type === "put" ? "Nobody is holding anything at this point." : "Nobody can pick anything up at this point."); this.render(); }
+    else { this.act.say(type !== "take" ? "Nobody is holding anything at this point." : "Nobody can pick anything up at this point."); this.render(); }
   }
 
   private cue(scene: Scene, beat: Beat, cue: Cue, i: number): HTMLElement {
     const key = `${beat.id}:${i}`, film = this.film!;
     const people = scene.opening.map((o): [string, string] => [o.who, this.name(o.who)]);
     const set = (how: (c: any) => void) => this.change(beat.id, (b) => { if (b.cues[i]?.type === cue.type) how(b.cues[i]); });
-    const pick = (prop: string, label: string, value: string, options: [string, string][]) => select(`${key}:${prop}`, label, value, options, (v) => set((c) => { c[prop] = v; }));
+    const pick = (prop: string, label: string, value: string, options: Option[]) => select(`${key}:${prop}`, label, value, options, (v) => set((c) => { c[prop] = v; }));
     const seconds = (k: string, label: string, value: number, min: number, save: (n: number) => void) => {
       const f = field(`${key}:${k}`, String(value), label, (v) => { const n = Number(v); if (Number.isFinite(n)) save(Math.min(10, Math.max(min, n))); else this.render(); }, { className: "seconds" });
       f.setAttribute("inputmode", "decimal");
@@ -192,11 +204,13 @@ export class Script {
     if (cue.type === "line") parts.push(field(`cue:${key}`, cue.text, `Line for ${this.name(cue.who)}`, (text) => this.act.edit({ op: "set_line", beat: beat.id, cue: i, text }), { className: "words", wrap: true, enter: () => this.addLine(scene, this.current(beat.id) ?? beat, i + 1),
       unused: () => { if (beat.cues.length > 1) this.change(beat.id, (b) => { b.cues.splice(i, 1); }); } }));
     else if ("who" in cue) parts.push(el("span", { textContent: VERB[cue.type] }));
-    if (cue.type === "move") parts.push(pick("to", "Where", cue.to, film.sets.find((s) => s.id === scene.set)!.marks.map((m) => [m.id, m.description])), pick("pace", "Pace", cue.pace, [["slow", "slowly"], ["walk", "at a walk"], ["run", "at a run"]]));
-    if (cue.type === "emote") parts.push(pick("emotion", "Expression", cue.emotion, Emotion.options.map((x) => [x, x])));
-    if (cue.type === "act") parts.push(pick("action", "Gesture", cue.action, Gesture.options.map((x) => [x, x])));
+    if (cue.type === "move") parts.push(pick("to", "Where", cue.to, film.sets.find((s) => s.id === scene.set)!.marks.map((m) => [m.id, m.description])), pick("pace", "Pace", cue.pace, [["slow", "slowly"], ["walk", "at a walk"], ["run", "at a run"]]), pick("how", "Manner", cue.how ?? "walk", GAIT_OPTIONS));
+    if (cue.type === "emote") parts.push(pick("emotion", "Expression", cue.emotion, Emotion.options.map((x) => [x, plain(x)])));
+    if (cue.type === "act") parts.push(pick("action", "Gesture", cue.action, GESTURE_OPTIONS));
+    if (cue.type === "pose") parts.push(pick("pose", "Pose", cue.pose, POSE_OPTIONS));
     if (cue.type === "face") parts.push(pick("toward", "Toward", cue.toward, [["left", "the left"], ["right", "the right"], ...people.filter(([id]) => id !== cue.who)]));
-    if (cue.type === "take" || cue.type === "put") parts.push(pick("prop", "Prop", cue.prop, scene.props.map((p) => [p.prop, film.props.find((x) => x.id === p.prop)!.name])));
+    if ("prop" in cue) parts.push(pick("prop", "Prop", cue.prop, scene.props.map((p) => [p.prop, film.props.find((x) => x.id === p.prop)!.name])));
+    if (cue.type === "throw") parts.push(pick("to", "To", cue.to, [...people.filter(([id]) => id !== cue.who).map(([id, name]): Option => [id, `to ${name}`]), ...film.sets.find((s) => s.id === scene.set)!.marks.map((m): Option => [m.id, m.description])]));
     const row = el("div", { className: `cue ${cue.type}` }, ...parts, el("span", { className: "gap" }),
       ...(cue.type === "line" ? [this.mic(beat, cue, i)] : []),
       button("⋯", () => { this.open = this.open === key ? "" : key; this.render(); }, "Timing and order", "quiet"),

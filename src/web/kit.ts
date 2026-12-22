@@ -1,6 +1,7 @@
 // The parts kit: every set piece and prop, drawn as paper cutouts. Each stands on
 // its own y=0, centred on x=0. Adding a kind here means adding it to the schema.
 import { Container, Graphics, Text } from "pixi.js";
+import type { Sign } from "../film/acting.ts";
 import type { Prop, SetPiece } from "../film/schema.ts";
 
 const PAPER = 0xf4ecd8;
@@ -139,4 +140,25 @@ export const PROPS: Record<Prop["kind"], { grip: number; draw: (color: string, a
   cake: { grip: 10, draw: (k) => group(cutout((g) => g.roundRect(-66, -8, 132, 9, 4), "#e9e2d0", 2), cutout((g) => g.roundRect(-52, -56, 104, 50, 6), k, 3), cutout((g) => g.moveTo(-52, -60).lineTo(52, -60).lineTo(52, -38).quadraticCurveTo(36, -22, 20, -38).quadraticCurveTo(0, -22, -20, -38).quadraticCurveTo(-36, -22, -52, -38).closePath(), "#fbf3e4", 2), new Graphics().rect(-4, -88, 8, 28).fill(0x7fb3c4), new Graphics().ellipse(0, -97, 6, 10).fill(0xf0a93a)) },
   telescope: { grip: 34, draw: (k) => { const c = group(cutout((g) => g.rect(-60, -46, 46, 22), k, 3), cutout((g) => g.rect(-16, -51, 44, 32), k, 3), cutout((g) => g.rect(26, -57, 42, 44), k, 3)); c.rotation = -0.25; return group(c); } },
   gift: { grip: 40, draw: (k) => group(cutout((g) => g.rect(-46, -74, 92, 74), k, 4), new Graphics().rect(-8, -74, 16, 74).rect(-46, -45, 92, 14).fill(0xf0d9a8), cutout((g) => g.ellipse(-18, -84, 18, 11), "#f0d9a8", 2), cutout((g) => g.ellipse(18, -84, 18, 11), "#f0d9a8", 2)) },
+};
+
+const heart = (g: Graphics) => g.moveTo(0, 22).bezierCurveTo(-44, -8, -20, -36, 0, -14).bezierCurveTo(20, -36, 44, -8, 0, 22).closePath();
+const star = (points: number, r: number, inner: number) => (g: Graphics) => g.poly(Array.from({ length: points * 2 }, (_, i) => { const a = (i / points) * Math.PI - Math.PI / 2, q = i % 2 ? inner : r; return [Math.cos(a) * q, Math.sin(a) * q]; }).flat());
+const puff = (color: string) => cutout((g) => g.moveTo(-26, 12).quadraticCurveTo(-44, -4, -24, -14).quadraticCurveTo(-14, -34, 6, -22).quadraticCurveTo(30, -28, 30, -6).quadraticCurveTo(44, 12, 22, 14).closePath(), color, 2);
+/** Little paper signs that pop up by someone's head. */
+export const SIGNS: Record<Sign, () => Container> = {
+  exclaim: () => group(cutout((g) => g.poly([-10, -44, 10, -44, 6, 8, -6, 8]), "#d8483a", 4), cutout((g) => g.circle(0, 24, 8), "#d8483a", 4)),
+  question: () => group(new Graphics().arc(0, -24, 17, -Math.PI, 0.9).quadraticCurveTo(0, 0, 0, 8).stroke({ color: PAPER, width: 19, cap: "round" }), new Graphics().arc(0, -24, 17, -Math.PI, 0.9).quadraticCurveTo(0, 0, 0, 8).stroke({ color: 0x3f6f93, width: 11, cap: "round" }), cutout((g) => g.circle(0, 28, 7), "#3f6f93", 4)),
+  heart: () => cutout(heart, "#d8404f", 4),
+  sweat: () => cutout((g) => g.moveTo(0, -22).quadraticCurveTo(14, -2, 11, 7).arc(0, 7, 11, 0, Math.PI).quadraticCurveTo(-14, -2, 0, -22).closePath(), "#8fd0ee", 3),
+  zzz: () => cutout((g) => g.poly([-16, -20, 16, -20, 16, -11, -3, 11, 16, 11, 16, 20, -16, 20, -16, 11, 3, -11, -16, -11]), "#6b7fb8", 3),
+  anger: () => { const c = new Container(); for (let i = 0; i < 4; i++) { const v = new Graphics().moveTo(7, -26).quadraticCurveTo(8, -8, 26, -7).stroke({ color: 0xd8483a, width: 8, cap: "round" }); v.rotation = (i * Math.PI) / 2; c.addChild(v); } return c; },
+  bulb: () => group(new Graphics().circle(0, -8, 52).fill({ color: 0xffe08a, alpha: 0.35 }), cutout((g) => g.circle(0, -10, 26), "#ffd95a", 4), cutout((g) => g.roundRect(-12, 14, 24, 20, 4), "#8a8f98", 3)),
+  note: () => group(cutout((g) => g.poly([4, -34, 24, -24, 24, -10, 11, -17, 11, 14, 4, 14]), "#3a2f45", 3), cutout((g) => g.ellipse(-2, 15, 13, 10), "#3a2f45", 3)),
+  star: () => cutout(star(5, 25, 11), "#f2c23e", 3),
+  dots: () => group(cutout((g) => g.roundRect(-46, -22, 92, 44, 22), "#fbf6ea", 3), new Graphics().circle(-22, 0, 6).circle(0, 0, 6).circle(22, 0, 6).fill(INK)),
+  cloud: () => { const c = new Container(); for (let i = -2; i < 3; i++) c.addChild(new Graphics().moveTo(i * 19 + 4, 26).lineTo(i * 19 - 4, 58 + (i % 2) * 10).stroke({ color: 0x8fc4e2, width: 5, cap: "round" })); const p = puff("#7d8696"); p.scale.set(1.9); p.y = 4; c.addChild(p); return c; },
+  sparkle: () => cutout(star(4, 27, 8), "#ffe58a", 3),
+  steam: () => puff("#f3efe6"),
+  puff: () => puff("#efe6d2"),
 };

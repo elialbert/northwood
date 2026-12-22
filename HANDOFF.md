@@ -20,7 +20,9 @@ and Claude Code can still direct over MCP. Plans and decisions: `docs/STAGING.md
 - Swapping a scene's set or cast, props that change hands, a per-user library.
 - Voices (optional add-on, `npm run voices`; on by default in new films once
   installed), recording, mouths that follow the sound.
-- Gestures, scene music, set ambience, and sound effects, all synthesized in code.
+- 118 gestures, 36 poses that hold, 24 ways to move, and 23 expressions, all in
+  tables in `src/film/acting.ts`. Props can be eaten and thrown.
+- Scene music, set ambience, and sound effects, all synthesized in code.
 - Light that turns to dusk or night (birds give way to crickets), camera glides, a
   single tear, two-colour flowers, and props that squash when jumped on.
 - A workshop for building or changing puppets.
@@ -44,11 +46,10 @@ Tunes and effects were only checked by measurement and spectrogram.
 ## Next
 
 1. **Hear from the owner** after more play, and read `library/wishes.local.md`: it
-   shows what the toy box needs most. A test on scratch copies
-   already wished for eating a prop, so it vanishes.
+   shows what the toy box needs most.
 2. **Notes that aren't about this moment.** Make the crew ask, or judge better, when
    a note could mean another beat. "About: ..." under the box switches it by hand.
-3. **Gestures as data:** let the crew invent and save new gestures without code.
+3. **Let the crew invent gestures.** They are one-line table entries now, but still code.
 4. **Smaller:** bigger subtitles in GIFs.
 
 The rules stay fixed (paper puppets, one stage, one look, named marks) and the toy
@@ -79,6 +80,8 @@ box grows. Anything added must work for every film. Leave accounts and hosting.
 - Exporting draws every frame in the page, so its speed depends on the graphics card.
 - A new tune, background or effect needs a name in `src/film/schema.ts` and a recipe
   in `src/film/synth.ts`. The tests check it is clean and loops.
+- A new gesture, pose or gait is one line in `src/film/acting.ts`. A new expression needs a
+  name in `src/film/schema.ts` and a face in `src/web/theater.ts`.
 - A new part needs an entry in `src/film/schema.ts` and a drawing in
   `src/web/kit.ts` (set pieces, props) or `theater.ts` (puppets).
 - `npm run dev` restarts when server or film code changes, and the page reconnects.

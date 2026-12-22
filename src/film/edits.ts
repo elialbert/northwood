@@ -139,8 +139,8 @@ export function applyEdit(film: Film, given: Edit, by: Author): Film {
       const props = edit.props.map((x) => adopt(next.props, keepLock(x)));
       const busy = next.cast.filter((c) => !cast.includes(c) && scene.beats.some((b) => b.cues.some((q) => "who" in q && q.who === c.id)));
       if (busy.length) throw new EditError(`${busy.map((c) => c.name).join(" and ")} still has something to do in "${scene.title}". Remove those cues first.`);
-      const gone = next.props.filter((p) => !props.includes(p) && scene.beats.some((b) => b.cues.some((q) => (q.type === "take" || q.type === "put") && q.prop === p.id)));
-      if (gone.length) throw new EditError(`${gone.map((p) => p.name).join(" and ")} is still picked up or put down in "${scene.title}". Remove those cues first.`);
+      const gone = next.props.filter((p) => !props.includes(p) && scene.beats.some((b) => b.cues.some((q) => "prop" in q && q.prop === p.id)));
+      if (gone.length) throw new EditError(`${gone.map((p) => p.name).join(" and ")} is still used in "${scene.title}". Remove those cues first.`);
       const done = restage(scene, old, set, cast, props);
       const here = new Set(cast.map((c) => c.id));
       done.beats.forEach((b) => { b.shot.on = b.shot.on.filter((x) => here.has(x)); });

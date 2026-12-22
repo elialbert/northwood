@@ -60,7 +60,7 @@ export function restage(scene: Scene, from: StageSet, set: StageSet, cast: Chara
     if (old && "at" in old) return { prop: p.prop, at: nearest(old.at) };
     return { prop: p.prop, at: claim(nearest("at" in p ? p.at : set.marks.find(isOnStage)?.id ?? set.marks[0]!.id, used)) };
   });
-  const beats = scene.beats.map((b) => ({ ...b, cues: b.cues.map((c) => c.type === "move" ? { ...c, to: nearest(c.to) } : c) }));
+  const beats = scene.beats.map((b) => ({ ...b, cues: b.cues.map((c) => c.type === "move" || (c.type === "throw" && !cast.some((x) => x.id === c.to)) ? { ...c, to: nearest(c.to) } : c) }));
   return { ...scene, set: set.id, opening, props: placed, beats };
 }
 

@@ -3,8 +3,9 @@
 // Drawing depends only on the Frame, never on the wall clock.
 import { Application, Container, Graphics, Rectangle, Text } from "pixi.js";
 import { STAGE, type Character, type Emotion, type Film, type Prop, type SetPiece, type StageSet } from "../film/schema.ts";
+import { bodyAt, GESTURES, type Body, type GestureName, type Eyes, type Sign } from "../film/acting.ts";
 import type { Frame, PuppetState } from "../film/timeline.ts";
-import { cutout, INK, PIECES, PROPS } from "./kit.ts";
+import { cutout, INK, PIECES, PROPS, SIGNS } from "./kit.ts";
 
 const mixColor = (a: number, b: number, p: number) => [16, 8, 0].reduce((out, s) => out | Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * p) << s, 0);
 /** A tint for how dark it is, passing through dusk on the way to night. */
@@ -46,17 +47,37 @@ function drawSet(set: StageSet): { view: Container; light(dark: number): void } 
   return { view: c, light };
 }
 
-type Face = { brow: number; lift: number; mouth: number; eye: number };
+type Shape = "curve" | "smirk" | "grin" | "wavy" | "tongue";
+type Face = { brow: number; lift: number; mouth: number; eye: number; eyes?: Eyes; shape?: Shape; blush?: true; tears?: true; aside?: true };
 const FACES: Record<Emotion, Face> = { // brow tilt, brow lift, mouth curve, eye size
   neutral: { brow: 0, lift: 0, mouth: 2, eye: 1 }, happy: { brow: 0, lift: 3, mouth: 14, eye: 1 },
   sad: { brow: -7, lift: 1, mouth: -10, eye: 0.9 }, angry: { brow: 8, lift: -4, mouth: -6, eye: 0.85 },
   surprised: { brow: 0, lift: 12, mouth: 0, eye: 1.4 }, worried: { brow: -8, lift: 5, mouth: -4, eye: 1.1 },
+  excited: { brow: 0, lift: 9, mouth: 14, eye: 1.35, shape: "grin" }, laughing: { brow: 0, lift: 6, mouth: 14, eye: 1, eyes: "merry", shape: "grin" },
+  smug: { brow: 3, lift: 3, mouth: 8, eye: 1, eyes: "half", shape: "smirk" }, mischievous: { brow: 9, lift: 0, mouth: 10, eye: 1, shape: "smirk" },
+  determined: { brow: 7, lift: -3, mouth: 0, eye: 1 }, "in-love": { brow: 0, lift: 6, mouth: 13, eye: 1, eyes: "heart", blush: true },
+  embarrassed: { brow: -6, lift: 3, mouth: 5, eye: 0.9, shape: "wavy", blush: true, aside: true }, confused: { brow: 0, lift: 5, mouth: 0, eye: 1.05, shape: "wavy" },
+  suspicious: { brow: 6, lift: -3, mouth: -3, eye: 1, eyes: "half", aside: true }, disgusted: { brow: 5, lift: -3, mouth: -8, eye: 0.8, shape: "tongue" },
+  scared: { brow: -9, lift: 9, mouth: -5, eye: 1, eyes: "wide", shape: "wavy" }, crying: { brow: -9, lift: 2, mouth: -13, eye: 1, eyes: "shut", tears: true },
+  bored: { brow: 0, lift: -1, mouth: -2, eye: 1, eyes: "half" }, sleepy: { brow: -4, lift: 3, mouth: 1, eye: 1, eyes: "half" },
+  asleep: { brow: -3, lift: 2, mouth: 5, eye: 1, eyes: "shut" }, dizzy: { brow: -5, lift: 6, mouth: 0, eye: 1, eyes: "swirl", shape: "wavy" },
+  dead: { brow: 0, lift: 2, mouth: 0, eye: 1, eyes: "cross", shape: "tongue" },
 };
 
-const TAU = Math.PI * 2;
 class PuppetView {
   root = new Container();
+  private figure = new Container(); // everything that turns and scales with them
   private tilt = new Container();
+  private stick = new Graphics().rect(-5, -60, 10, 420).fill(0x8b6b4a);
+  private torso = new Container();
+  private head = new Container();
+  private front = new Container(); // what's on the face, gone when they turn their back
+  private nape: Graphics;
+  private feet = new Container();
+  private backHand: Graphics;
+  private finger: Graphics;
+  private over = new Container(); // paper signs, never mirrored
+  private signs: { sign: Sign; view: Container }[] = [];
   private face = new Graphics();
   private tear = new Graphics().moveTo(0, -17).quadraticCurveTo(10, -2, 8, 4).arc(0, 4, 8, 0, Math.PI).quadraticCurveTo(-10, -2, 0, -17).fill(0x8fd0ee).stroke({ color: 0xf4ecd8, width: 2.5 });
   private hand = new Container();
@@ -67,18 +88,20 @@ class PuppetView {
   constructor(ch: Character) {
     const p = ch.puppet;
     this.height = p.height;
-    this.tilt.addChild(new Graphics().rect(-5, -60, 10, 420).fill(0x8b6b4a)); // the stick
+    this.tilt.addChild(this.stick, this.torso);
     const bodies = {
       bell: (g: Graphics) => g.moveTo(-34, -230).quadraticCurveTo(-46, -90, -88, 0).lineTo(88, 0).quadraticCurveTo(46, -90, 34, -230).closePath(),
       box: (g: Graphics) => g.roundRect(-66, -230, 132, 230, 14),
       pear: (g: Graphics) => g.moveTo(-30, -230).quadraticCurveTo(-120, -20, -55, 0).lineTo(55, 0).quadraticCurveTo(120, -20, 30, -230).closePath(),
     };
-    this.tilt.addChild(cutout(bodies[p.body], p.outfit));
-    this.tilt.addChild(cutout((g) => g.poly([-30, -228, 30, -228, 0, -180]), p.accent, 3));
-    for (const y of [-140, -100]) this.tilt.addChild(new Graphics().circle(0, y, 7).fill(p.accent));
+    this.torso.addChild(cutout(bodies[p.body], p.outfit));
+    this.torso.addChild(cutout((g) => g.poly([-30, -228, 30, -228, 0, -180]), p.accent, 3));
+    for (const y of [-140, -100]) this.torso.addChild(new Graphics().circle(0, y, 7).fill(p.accent));
 
-    const head = new Container();
-    head.position.set(0, -295);
+    for (const x of [-20, 44]) this.feet.addChild(cutout((g) => g.ellipse(x, -10, 27, 15), p.accent, 3));
+    this.tilt.addChild(this.feet);
+
+    const { head, front } = this;
     if (p.hair === "bob") head.addChild(cutout((g) => g.roundRect(-76, -78, 152, 138, 62), p.hairColor));
     if (p.hair === "bun") head.addChild(cutout((g) => g.circle(0, -88, 30), p.hairColor));
     if (p.hair === "long") head.addChild(cutout((g) => g.moveTo(-72, -20).quadraticCurveTo(-70, -84, 0, -84).quadraticCurveTo(70, -84, 72, -20).quadraticCurveTo(74, 80, 92, 128).lineTo(-92, 128).quadraticCurveTo(-74, 80, -72, -20).closePath(), p.hairColor));
@@ -103,72 +126,146 @@ class PuppetView {
     if (p.hat === "tricorn") head.addChild(cutout((g) => g.moveTo(-104, -84).quadraticCurveTo(-50, -72, -40, -104).quadraticCurveTo(0, -136, 40, -104).quadraticCurveTo(50, -72, 104, -84).quadraticCurveTo(70, -36, 0, -40).quadraticCurveTo(-70, -36, -104, -84).closePath(), p.accent, 4), new Graphics().circle(0, -78, 11).fill(0xf4ecd8));
     if (p.hat === "chef") head.addChild(cutout((g) => g.moveTo(-46, -50).lineTo(-52, -94).quadraticCurveTo(-94, -124, -50, -146).quadraticCurveTo(-28, -186, 4, -160).quadraticCurveTo(44, -182, 58, -142).quadraticCurveTo(92, -120, 52, -94).lineTo(46, -50).closePath(), "#fbf6ea", 4));
     // On the face, but under the eyes and mouth, so expressions still read.
-    if (p.extra === "beard") head.addChild(cutout((g) => g.moveTo(-60, 6).quadraticCurveTo(-20, 14, 12, 12).quadraticCurveTo(40, 14, 60, 4).quadraticCurveTo(58, 92, 4, 104).quadraticCurveTo(-56, 92, -60, 6).closePath(), p.hairColor, 3), new Graphics().ellipse(12, 30, 25, 15).fill(p.skin));
-    if (p.extra === "snout") head.addChild(new Graphics().ellipse(14, 24, 33, 24).fill({ color: 0xffffff, alpha: 0.45 }), new Graphics().ellipse(14, 9, 10, 7).fill(INK));
-    head.addChild(this.face);
-    if (p.extra === "moustache") head.addChild(new Graphics().moveTo(12, 10).quadraticCurveTo(-8, 4, -24, 22).quadraticCurveTo(-4, 26, 12, 16).quadraticCurveTo(28, 26, 48, 22).quadraticCurveTo(32, 4, 12, 10).fill(p.hairColor));
-    if (p.extra === "glasses") head.addChild(new Graphics().circle(-12, -8, 18).circle(36, -8, 18).moveTo(6, -8).lineTo(18, -8).moveTo(-30, -10).lineTo(-58, -16).stroke({ color: INK, width: 4 }));
-    if (p.extra === "eyepatch") head.addChild(new Graphics().moveTo(-60, -34).lineTo(58, 0).stroke({ color: INK, width: 5 }), new Graphics().ellipse(34, -8, 18, 17).fill(INK));
+    if (p.extra === "beard") front.addChild(cutout((g) => g.moveTo(-60, 6).quadraticCurveTo(-20, 14, 12, 12).quadraticCurveTo(40, 14, 60, 4).quadraticCurveTo(58, 92, 4, 104).quadraticCurveTo(-56, 92, -60, 6).closePath(), p.hairColor, 3), new Graphics().ellipse(12, 30, 25, 15).fill(p.skin));
+    if (p.extra === "snout") front.addChild(new Graphics().ellipse(14, 24, 33, 24).fill({ color: 0xffffff, alpha: 0.45 }), new Graphics().ellipse(14, 9, 10, 7).fill(INK));
+    front.addChild(this.face);
+    if (p.extra === "moustache") front.addChild(new Graphics().moveTo(12, 10).quadraticCurveTo(-8, 4, -24, 22).quadraticCurveTo(-4, 26, 12, 16).quadraticCurveTo(28, 26, 48, 22).quadraticCurveTo(32, 4, 12, 10).fill(p.hairColor));
+    if (p.extra === "glasses") front.addChild(new Graphics().circle(-12, -8, 18).circle(36, -8, 18).moveTo(6, -8).lineTo(18, -8).moveTo(-30, -10).lineTo(-58, -16).stroke({ color: INK, width: 4 }));
+    if (p.extra === "eyepatch") front.addChild(new Graphics().moveTo(-60, -34).lineTo(58, 0).stroke({ color: INK, width: 5 }), new Graphics().ellipse(34, -8, 18, 17).fill(INK));
+    const bald = p.hair === "none" || p.hair === "tuft";
+    this.nape = new Graphics();
+    if (!bald) this.nape.moveTo(-61, -34).lineTo(61, -34).quadraticCurveTo(66, 48, 0, 60).quadraticCurveTo(-66, 48, -61, -34).closePath().fill(p.hairColor);
+    head.addChild(front, this.nape);
     if (p.hat === "helmet") head.addChild(new Graphics().circle(0, -8, 96).fill({ color: 0xcfe8f2, alpha: 0.16 }).stroke({ color: 0xf4ecd8, width: 7 }), new Graphics().arc(0, -8, 78, -2.6, -1.9).stroke({ color: 0xffffff, width: 7, alpha: 0.6, cap: "round" }), cutout((g) => g.roundRect(-58, 76, 116, 20, 8), p.accent, 3));
-    head.addChild(this.tear);
+    front.addChild(this.tear);
     this.tilt.addChild(head);
     this.hand.position.set(78, -96);
     this.handDot = new Graphics().circle(0, 0, 15).fill(p.skin).stroke({ color: 0xf4ecd8, width: 3 });
-    this.tilt.addChild(this.hand);
-    this.root.addChild(this.tilt);
+    this.finger = new Graphics().roundRect(4, -6, 32, 12, 6).fill(p.skin).stroke({ color: 0xf4ecd8, width: 3 });
+    this.hand.addChild(this.finger, this.handDot);
+    this.backHand = new Graphics().circle(0, 0, 17).fill(p.skin).stroke({ color: 0xf4ecd8, width: 3 });
+    this.tilt.addChild(this.backHand, this.hand);
+    this.figure.addChild(this.tilt);
+    this.root.addChild(this.figure, this.over);
   }
 
   hold(prop: Prop | undefined) {
     const key = prop?.id ?? "";
     if (key === this.holding) return;
     this.holding = key;
-    this.hand.removeChildren().forEach((c) => { if (c !== this.handDot) c.destroy({ children: true }); });
+    this.item?.destroy({ children: true });
+    this.item = null;
     if (!prop) return;
     const { grip, draw } = PROPS[prop.kind];
-    const item = draw(prop.color, prop.accent);
-    item.position.y = grip;
-    this.hand.addChild(item, this.handDot);
-    // Undo the holder's size, so a prop stays the same size in anyone's hand.
-    this.hand.scale.set(1 / this.height);
+    this.kind = prop.kind;
+    this.item = draw(prop.color, prop.accent);
+    this.item.position.y = grip;
+    this.hand.addChildAt(this.item, 0);
   }
+  private item: Container | null = null;
+  private kind: Prop["kind"] | null = null;
 
-  update(s: PuppetState, t: number, seed: number) {
-    // Poses step at 12 a second, like paper animation shot on twos.
-    const step = Math.floor(t * 12) / 12;
-    const walk = s.walking ? step * 9 : 0;
-    this.root.position.set(s.x, s.y - Math.abs(Math.sin(walk)) * 16);
-    this.root.scale.set(this.height * s.facing, this.height);
-    this.tilt.rotation = s.walking ? Math.sin(walk) * 0.06 : Math.sin(step * 1.3 + seed) * 0.012 + (s.talking ? Math.sin(step * 7) * 0.018 : 0);
+  /** Where their front hand is on the stage. */
+  reach(): { x: number; y: number } { return this.root.parent!.toLocal({ x: 0, y: 0 }, this.hand); }
 
-    this.tear.visible = s.act?.action === "tear";
-    if (s.act?.action === "tear") { // wells up, rolls down the cheek, then drops
-      const p = Math.floor(s.act.p * 36) / 36, roll = Math.max(0, Math.min(1, (p - 0.2) / 0.5)), fall = Math.max(0, (p - 0.7) / 0.3);
+  update(s: PuppetState, t: number, seed: number, left = 1) {
+    // Poses step at 12 a second, like paper animation shot on twos. Quick things
+    // need twice that to read.
+    const step = Math.floor(t * 12) / 12, late = t - Math.floor(t * 24) / 24;
+    const b = bodyAt({ ...s, going: s.going && { ...s.going, s: Math.max(0, s.going.s - late) } }, step, this.height), h = this.height;
+    const roll = b.roll, sin = Math.sin(roll), cos = Math.cos(roll);
+    this.root.position.set(s.x + b.x * s.facing * h, s.y - b.up * h);
+    this.figure.scale.set(h * s.facing * b.sx * b.flip, h * b.sy);
+    const idle = s.walking ? 0 : Math.sin(step * 1.3 + seed) * 0.012 + (s.talking ? Math.sin(step * 7) * 0.018 : 0);
+    this.tilt.rotation = b.turn + roll + idle;
+    this.tilt.position.set(-170 * sin, -170 + 170 * cos); // so a roll goes round the middle
+    // A stick would swing round like a clock hand, so it's put away.
+    this.stick.visible = Math.abs(Math.sin((b.turn + roll) / 2)) < 0.36 && b.sy > 0.3;
+    this.torso.scale.set(1 + (1 - b.torso) * 0.12, b.torso);
+    this.feet.visible = b.feet > 0.5;
+    const neck = -230 * b.torso;
+    this.head.position.set(b.headX + 65 * Math.sin(b.nod), neck + b.headY - 65 * Math.cos(b.nod));
+    this.head.rotation = b.nod;
+    this.head.scale.x = b.headFlip;
+    this.front.visible = !b.away;
+    this.nape.visible = !!b.away;
+    // Hands go down with the shoulders.
+    const level = (y: number) => y > -230 ? y * b.torso : y + 230 * (1 - b.torso);
+    this.hand.position.set(b.fx, level(b.fy));
+    this.backHand.position.set(b.bx, level(b.by));
+    this.backHand.visible = b.bs > 0.02;
+    this.backHand.scale.set(Math.min(1, b.bs) * 1.32);
+    // Undo the holder's size, so a prop stays the same size in anyone's hand.
+    this.hand.visible = !!this.item || b.fs > 0.02;
+    this.hand.scale.set(this.item ? 1 / h : Math.min(1, b.fs) * 1.5);
+    this.finger.visible = !this.item && b.ff > 0;
+    this.finger.scale.x = b.ff;
+    this.finger.rotation = b.fa;
+    if (this.item) {
+      this.item.scale.set(left);
+      this.item.position.y = PROPS[this.kind!].grip * left;
+    }
+    this.sign(b, s.facing);
+
+    this.tear.visible = b.tear > 0;
+    if (b.tear) { // wells up, rolls down the cheek, then drops
+      const p = Math.floor(b.tear * 36) / 36, roll = Math.max(0, Math.min(1, (p - 0.2) / 0.5)), fall = Math.max(0, (p - 0.7) / 0.3);
       this.tear.position.set(38 + roll * 4, 8 + roll * 40 + fall * fall * 245);
       this.tear.scale.set(Math.min(1, p / 0.2));
     }
-    if (s.act) {
-      const p = Math.floor(s.act.p * 12) / 12, arc = Math.sin(Math.PI * p), size = this.height;
-      if (s.act.action === "nod") this.tilt.rotation += Math.sin(TAU * p * 2) * 0.07;
-      if (s.act.action === "shake") this.root.scale.x *= 1 - 0.35 * Math.abs(Math.sin(TAU * p * 1.5));
-      if (s.act.action === "jump") this.root.position.y -= arc * 130;
-      if (s.act.action === "bow") this.tilt.rotation += arc * 0.5;
-      if (s.act.action === "lean") this.tilt.rotation += Math.min(1, arc * 1.6) * 0.2;
-      if (s.act.action === "spin") this.root.scale.x = size * s.facing * Math.cos(TAU * p);
-      if (s.act.action === "shiver") this.root.position.x += (Math.floor(s.act.p * 24) % 2 ? 1 : -1) * 6 * arc;
-    }
+    this.drawFace(s, b, step, seed);
+  }
 
-    const f = FACES[s.emotion];
-    const blink = (step + seed * 1.7) % 3.7 < 0.12;
+  private sign(b: Body, facing: number) {
+    b.signs.forEach(({ sign }, i) => {
+      if (this.signs[i]?.sign === sign) return;
+      this.signs[i]?.view.destroy({ children: true });
+      const view = SIGNS[sign]();
+      this.over.addChild(view);
+      this.signs[i] = { sign, view };
+    });
+    const at = this.over.toLocal({ x: 0, y: 0 }, this.head);
+    this.signs.forEach(({ view }, i) => {
+      const s = b.signs[i];
+      view.visible = !!s && s.size > 0.02;
+      if (!s) return;
+      view.position.set(at.x + s.x * facing * this.height, at.y + s.y * this.height);
+      view.scale.set(s.size);
+      view.rotation = s.turn ?? 0;
+    });
+  }
+
+  private drawFace(s: PuppetState, b: Body, step: number, seed: number) {
+    const f = FACES[s.emotion], eyes = b.eyes ?? f.eyes;
+    const blink = !eyes && (step + seed * 1.7) % 3.7 < 0.12;
     // Follow the sound if there is any; otherwise flap on a fixed pattern.
-    const open = s.mouth !== null ? s.mouth * 21 : s.talking ? Math.abs(Math.sin(step * 11) * Math.sin(step * 4.3 + 1)) * 17 + 2 : s.emotion === "surprised" ? (s.felt < 1.1 ? 13 : 5) : 0;
-    const g = this.face.clear();
-    for (const [x, side] of [[-10, -1], [34, 1]] as const) { // off-centre, so they look where they face
-      if (blink) g.moveTo(x - 7, -8).lineTo(x + 7, -8).stroke({ color: INK, width: 4, cap: "round" });
-      else g.circle(x, -8, 6.5 * f.eye).fill(INK);
-      g.moveTo(x - 11, -28 - f.lift - f.brow * side * -0.5).lineTo(x + 11, -28 - f.lift + f.brow * side * -0.5).stroke({ color: INK, width: 4, cap: "round" });
+    const open = s.mouth !== null ? s.mouth * 21 : s.talking ? Math.abs(Math.sin(step * 11) * Math.sin(step * 4.3 + 1)) * 17 + 2 : b.mouth ?? (s.emotion === "surprised" ? (s.felt < 1.1 ? 13 : 5) : 0);
+    const g = this.face.clear(), line = { color: INK, width: 4, cap: "round" } as const;
+    const lx = b.lookX + (f.aside ? -5 : 0), ly = b.lookY;
+    if (f.blush) for (const x of [-26, 50]) g.ellipse(x, 14, 13, 8).fill({ color: 0xe8606a, alpha: 0.45 });
+    for (const [x0, side] of [[-10, -1], [34, 1]] as const) { // off-centre, so they look where they face
+      const x = x0 + lx, y = -8 + ly;
+      if (eyes === "wink" && side < 0) g.circle(x, y, 6.5 * f.eye).fill(INK);
+      else if (blink || eyes === "shut") g.moveTo(x - 8, y - 1).quadraticCurveTo(x, y + (blink ? -1 : 6), x + 8, y - 1).stroke(line);
+      else if (eyes === "merry" || eyes === "wink") g.moveTo(x - 9, y + 3).quadraticCurveTo(x, y - 11, x + 9, y + 3).stroke(line);
+      else if (eyes === "cross") g.moveTo(x - 7, y - 7).lineTo(x + 7, y + 7).moveTo(x + 7, y - 7).lineTo(x - 7, y + 7).stroke(line);
+      else if (eyes === "heart") g.moveTo(x, y + 11).bezierCurveTo(x - 20, y - 4, x - 8, y - 17, x, y - 6).bezierCurveTo(x + 8, y - 17, x + 20, y - 4, x, y + 11).fill(0xd8404f);
+      else if (eyes === "swirl") { g.moveTo(x, y); for (let i = 1; i < 18; i++) { const a = i * 0.75 + step * 5; g.lineTo(x + Math.cos(a) * i * 0.62, y + Math.sin(a) * i * 0.62); } g.stroke({ color: INK, width: 3, cap: "round" }); }
+      else if (eyes === "wide") g.circle(x0, -8, 14).fill(0xfdf9ee).stroke({ color: INK, width: 3 }).circle(x0 + lx * 0.6, -8 + ly * 0.6, 4.5).fill(INK);
+      else if (eyes === "half") g.moveTo(x + 8, y - 1).arc(x, y - 1, 8, 0, Math.PI).closePath().fill(INK).moveTo(x - 11, y - 1).lineTo(x + 11, y - 1).stroke(line);
+      else g.circle(x, y, 6.5 * f.eye).fill(INK);
+      const lift = f.lift + (eyes === "wide" ? 6 : 0) + (s.emotion === "confused" && side > 0 ? 9 : 0) - ly * 0.5, tilt = f.brow * side * 0.5;
+      g.moveTo(x - 11, -28 - lift + tilt).lineTo(x + 11, -28 - lift - tilt).stroke(line);
+      if (f.tears) { const q = (step * 1.6 + side * 0.25 + 1) % 1; g.ellipse(x0, 4 + q * 46, 5, 8).fill({ color: 0x8fd0ee, alpha: 1 - q * 0.5 }); }
     }
     if (open > 3) g.ellipse(12, 28, 13, open).fill(0x6d2430);
-    else g.moveTo(-6, 28).quadraticCurveTo(12, 28 + f.mouth, 30, 28).stroke({ color: INK, width: 4, cap: "round" });
+    else if (f.shape === "grin") g.moveTo(-10, 22).lineTo(34, 22).quadraticCurveTo(32, 48, 12, 48).quadraticCurveTo(-8, 48, -10, 22).fill(0x6d2430).rect(-5, 22, 34, 7).fill(0xfdf9ee);
+    else if (f.shape === "smirk") g.moveTo(-4, 30).quadraticCurveTo(18, 30 + f.mouth, 33, 20).stroke(line);
+    else if (f.shape === "wavy") g.moveTo(-8, 30).quadraticCurveTo(-1, 22, 6, 29).quadraticCurveTo(13, 36, 20, 29).quadraticCurveTo(26, 23, 32, 29).stroke(line);
+    else {
+      if (f.shape === "tongue") g.moveTo(10, 28 + f.mouth * 0.4).lineTo(28, 28 + f.mouth * 0.4).lineTo(28, 40).arc(19, 40, 9, 0, Math.PI).closePath().fill(0xd9707c);
+      g.moveTo(-6, 28).quadraticCurveTo(12, 28 + f.mouth, 30, 28).stroke(line);
+    }
   }
 }
 
@@ -230,20 +327,22 @@ export class Theater {
         this.puppetLayer.addChild(view.root);
       }
       view.root.visible = !s.hidden;
-      view.root.zIndex = s.y;
+      // Whoever reaches for someone goes in front, so it can be seen.
+      view.root.zIndex = s.y + (s.act && s.act.action in GESTURES && "touches" in GESTURES[s.act.action as GestureName] ? 0.5 : 0);
       const held = frame.props.find((p) => p.heldBy === s.id && !p.pass);
       view.hold(held && this.film!.props.find((p) => p.id === held.id));
-      view.update(s, frame.t, this.film!.cast.findIndex((c) => c.id === s.id));
+      view.update(s, frame.t, this.film!.cast.findIndex((c) => c.id === s.id), held?.heldBy ? held.left : 1);
     });
     for (const view of this.props.values()) view.visible = false;
     for (const p of frame.props) {
       if (p.heldBy !== null && !p.pass) continue;
       const grip = PROPS[this.film!.props.find((x) => x.id === p.id)!.kind].grip;
-      const hand = (who: string) => { const s = frame.puppets.find((x) => x.id === who)!, h = this.film!.cast.find((c) => c.id === who)!.puppet.height; return { x: s.x + s.facing * 78 * h, y: s.y - 96 * h + grip }; };
-      let at = p.heldBy === null ? p : hand(p.heldBy);
-      if (p.heldBy !== null) { // changing hands: a small arc from one to the other
-        const from = typeof p.pass!.from === "string" ? hand(p.pass!.from) : p.pass!.from, k = p.pass!.p;
-        at = { x: from.x + (at.x - from.x) * k, y: from.y + (at.y - from.y) * k - Math.sin(Math.PI * k) * 24 };
+      const hand = (who: string) => { const { x, y } = this.puppets.get(who)!.reach(); return { x, y: y + grip }; };
+      let at: { x: number; y: number } = p.heldBy === null ? p : hand(p.heldBy), turn = 0;
+      if (p.pass) { // on its way: an arc from one place to the other
+        const { from, p: k, high, spin } = p.pass, a = typeof from === "string" ? hand(from) : from;
+        turn = k * spin * Math.PI * 2 * Math.sign(at.x - a.x || 1);
+        at = { x: a.x + (at.x - a.x) * k, y: a.y + (at.y - a.y) * k - Math.sin(Math.PI * k) * high };
       }
       let view = this.props.get(p.id);
       if (!view) {
@@ -253,10 +352,13 @@ export class Theater {
         this.puppetLayer.addChild(view);
       }
       view.visible = true;
-      const flat = p.heldBy === null && p.flat;
-      view.position.set(at.x, at.y);
+      const flat = p.heldBy === null && p.flat && !p.pass;
+      // Turn about its middle, not its base.
+      view.pivot.y = turn ? -45 : 0;
+      view.rotation = turn;
+      view.position.set(at.x, at.y + view.pivot.y);
       view.scale.set(flat ? 1.25 : 1, flat ? 0.2 : 1);
-      view.zIndex = p.heldBy === null ? p.y + 1 : 1e4; // in front of someone standing level with it
+      view.zIndex = p.heldBy === null && !p.pass ? p.y + 1 : 1e4; // in front of someone standing level with it
     }
     const { x, y, zoom } = frame.camera;
     this.world.scale.set(zoom);
@@ -302,7 +404,7 @@ export class Theater {
       view.scale.set(w / STAGE.width);
     } else if ("character" in item) {
       const puppet = new PuppetView(item.character);
-      puppet.update({ id: "", x: 0, y: 0, facing: 1, emotion: "happy", walking: false, talking: false, mouth: null, felt: 9, act: null, hidden: false }, 1, 0);
+      puppet.update({ id: "", x: 0, y: 0, facing: 1, emotion: "happy", walking: false, talking: false, mouth: null, felt: 9, act: null, poses: [], going: null, near: 220, both: false, hidden: false }, 1, 0);
       view.addChild(puppet.root);
       view.scale.set(Math.min(0.42, 210 / (490 * item.character.puppet.height)));
       view.position.set(w / 2, h - 12);
