@@ -7,7 +7,7 @@ import { levels, mix, readWav, trim, writeWav } from "../src/film/sound.ts";
 import { ambience, bed, effect, music } from "../src/film/synth.ts";
 import { compile, frameAt } from "../src/film/timeline.ts";
 
-const film = Film.parse(JSON.parse(readFileSync(new URL("../films/night-bus.json", import.meta.url), "utf8")));
+const film = Film.parse(JSON.parse(readFileSync(new URL("./fixtures/night-bus.json", import.meta.url), "utf8")));
 const beat = (f: Film, id: string) => f.scenes[0]!.beats.find((b) => b.id === id)!;
 const audio = (over: Partial<Audio> = {}): Audio => ({ src: "recordings/a.wav", duration: 2, levels: "09".repeat(12), by: "user", ...over });
 const line = (b: Beat) => { const c = b.cues.find((c) => c.type === "line")!; assert.ok(c.type === "line"); return c; };

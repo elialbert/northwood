@@ -116,6 +116,7 @@ function toggle() {
 $("play").onclick = toggle;
 $<HTMLInputElement>("sound").onchange = () => { player.muted = !$<HTMLInputElement>("sound").checked; };
 $<HTMLInputElement>("subtitles").onchange = () => { theater.subtitles = $<HTMLInputElement>("subtitles").checked; draw(); };
+$("voices-offer").onclick = () => edit({ op: "set_voices", on: true });
 $<HTMLInputElement>("voices-on").onchange = () => edit({ op: "set_voices", on: $<HTMLInputElement>("voices-on").checked });
 
 // ---- recording a line
@@ -188,6 +189,12 @@ function showStrip(tl: Timeline) {
     return box;
   }));
 }
+/** A silent film with lines in it says how to fix that, right by Play. */
+let canSpeak = false;
+function offerVoices() {
+  const film = timeline?.film;
+  $("voices-offer").hidden = !canSpeak || !film || film.voices || !film.scenes.some((s) => s.beats.some((b) => b.cues.some((c) => c.type === "line")));
+}
 /** Who sounds like what. */
 function voiceRow(c: Film["cast"][number]) {
   const names = Voice.options.map((v): [string, string] => [v, `${v[3]!.toUpperCase()}${v.slice(4)}, ${v[0] === "a" ? "American" : "British"}`]);
@@ -222,6 +229,7 @@ function showFilm(film: Film) {
   });
   player.load(timeline);
   $<HTMLInputElement>("voices-on").checked = film.voices;
+  offerVoices();
   showStrip(timeline);
   redraw(() => showItems(film));
   script.show(film);
@@ -259,6 +267,8 @@ function connect() {
       draw();
       if (playing) hear(); // times may have moved
     } else if (msg.type === "voices") {
+      canSpeak = msg.installed;
+      offerVoices();
       $("voices-note").textContent = msg.problem || (!msg.installed ? "Voices aren't installed. Run: npm run voices" : msg.left ? `Voicing ${msg.left} line${msg.left === 1 ? "" : "s"}…` : "");
     } else if (msg.type === "saved") say("Saved to your library.");
     else if (msg.type === "play") { location.hash = "#film"; playBeat(msg.beat); }

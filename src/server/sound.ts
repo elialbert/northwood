@@ -14,7 +14,7 @@ import { compile } from "../film/timeline.ts";
 import type { Store } from "./store.ts";
 
 const FPS = 24;
-const installed = () => existsSync(resolve("voices/node_modules/kokoro-js"));
+export const installed = () => existsSync(resolve("voices/node_modules/kokoro-js"));
 const speakable = (text: string) => /[\p{L}\p{N}]/u.test(text);
 const speechSrc = (c: Character, text: string) =>
   `speech/${createHash("sha256").update(JSON.stringify([c.voice, c.speed, text])).digest("hex").slice(0, 20)}.wav`;

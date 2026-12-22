@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "title": "The Night Bus",
+  "story": "Placeholder story for testing the player. Replace it with a real one.\n\nA woman waits for a bus in the woods at night. A stranger in a cone hat tells her the bus stopped coming years ago. She says she knows; she drives it.",
+  "cast": [
+    { "id": "mara", "name": "Mara", "voice": "bf_emma", "speed": 0.9, "notes": "Tired, dry, patient.", "locked": false,
+      "puppet": { "body": "bell", "head": "round", "hair": "bob", "hat": "none", "skin": "#d9a27e", "hairColor": "#3a2a2a", "outfit": "#b8483a", "accent": "#f0d9a8", "height": 1 } },
+    { "id": "pim", "name": "Pim", "voice": "bm_fable", "speed": 1.1, "notes": "Eager to deliver bad news.", "locked": false,
+      "puppet": { "body": "pear", "head": "tall", "hair": "tuft", "hat": "cone", "skin": "#e8c39e", "hairColor": "#c98a3c", "outfit": "#3f6f73", "accent": "#e0b04c", "height": 0.8 } }
+  ],
+  "sets": [
+    { "id": "bus-stop", "name": "Bus stop in the woods", "ambience": "crickets", "sky": "#24304f", "ground": "#3c4a3a", "locked": false,
+      "pieces": [
+        { "kind": "moon", "x": 1290, "y": 250, "scale": 1, "color": "#f3e7c4" },
+        { "kind": "hill", "x": 420, "y": 640, "scale": 1.5, "color": "#2e3d4f" },
+        { "kind": "hill", "x": 1240, "y": 640, "scale": 1.9, "color": "#2a3747" },
+        { "kind": "tree", "x": 150, "y": 690, "scale": 1.5, "color": "#2f5244" },
+        { "kind": "tree", "x": 330, "y": 670, "scale": 1.1, "color": "#3a6350" },
+        { "kind": "tree", "x": 1230, "y": 665, "scale": 1, "color": "#3a6350" },
+        { "kind": "tree", "x": 1440, "y": 700, "scale": 1.6, "color": "#2f5244" },
+        { "kind": "bench", "x": 800, "y": 725, "scale": 1, "color": "#8a5a3c" },
+        { "kind": "sign", "x": 1070, "y": 730, "scale": 1, "color": "#d8c9a0", "text": "BUS" },
+        { "kind": "bush", "x": 520, "y": 715, "scale": 1, "color": "#466b4c" }
+      ],
+      "marks": [
+        { "id": "off-left", "description": "out of sight, left", "x": -200, "y": 780 },
+        { "id": "off-right", "description": "out of sight, right", "x": 1800, "y": 780 },
+        { "id": "path", "description": "on the path, left of the bench", "x": 480, "y": 790 },
+        { "id": "bench", "description": "in front of the bench", "x": 690, "y": 780 },
+        { "id": "sign", "description": "beside the bus sign", "x": 930, "y": 790 }
+      ] }
+  ],
+  "scenes": [
+    { "id": "waiting", "title": "Waiting", "set": "bus-stop",
+      "opening": [
+        { "who": "mara", "at": "sign", "facing": "right", "emotion": "neutral" },
+        { "who": "pim", "at": "off-left", "facing": "right", "emotion": "happy" }
+      ],
+      "beats": [
+        { "id": "arrives", "summary": "Mara waits alone. Pim trots in.", "locked": false,
+          "shot": { "frame": "wide", "on": [] },
+          "cues": [
+            { "type": "pause", "seconds": 1.5, "start": "after", "delay": 0 },
+            { "type": "move", "who": "pim", "to": "path", "pace": "walk", "start": "after", "delay": 0 },
+            { "type": "line", "who": "pim", "text": "You're not waiting for the bus, are you?", "start": "after", "delay": 0.3 },
+            { "type": "face", "who": "mara", "toward": "pim", "start": "after", "delay": 0.4 }
+          ] },
+        { "id": "bad-news", "summary": "Pim delivers the bad news with relish.", "locked": false,
+          "shot": { "frame": "medium", "on": ["mara", "pim"] },
+          "cues": [
+            { "type": "line", "who": "mara", "text": "I'm standing at the sign.", "start": "after", "delay": 0 },
+            { "type": "move", "who": "pim", "to": "bench", "pace": "slow", "start": "after", "delay": 0.3 },
+            { "type": "line", "who": "pim", "text": "There hasn't been a bus here in eleven years.", "start": "with", "delay": 0.4 },
+            { "type": "pause", "seconds": 0.8, "start": "after", "delay": 0 }
+          ] },
+        { "id": "mara-knows", "summary": "Mara already knows.", "locked": false,
+          "shot": { "frame": "close", "on": ["mara"] },
+          "cues": [
+            { "type": "emote", "who": "mara", "emotion": "sad", "start": "after", "delay": 0.3 },
+            { "type": "line", "who": "mara", "text": "I know.", "start": "after", "delay": 0.6 },
+            { "type": "pause", "seconds": 0.8, "start": "after", "delay": 0 },
+            { "type": "line", "who": "mara", "text": "I'm the driver.", "start": "after", "delay": 0 }
+          ] },
+        { "id": "pim-reacts", "summary": "Pim takes this in.", "locked": false,
+          "shot": { "frame": "close", "on": ["pim"] },
+          "cues": [
+            { "type": "emote", "who": "pim", "emotion": "surprised", "start": "after", "delay": 0.2 },
+            { "type": "pause", "seconds": 1.2, "start": "after", "delay": 0 },
+            { "type": "line", "who": "pim", "text": "You're very late.", "start": "after", "delay": 0 }
+          ] },
+        { "id": "leaves", "summary": "Mara walks off to find her bus. Pim looks at the sign.", "locked": false,
+          "shot": { "frame": "wide", "on": [] },
+          "cues": [
+            { "type": "move", "who": "mara", "to": "off-right", "pace": "slow", "start": "after", "delay": 0.6 },
+            { "type": "move", "who": "pim", "to": "sign", "pace": "walk", "start": "with", "delay": 2.2 },
+            { "type": "emote", "who": "pim", "emotion": "worried", "start": "after", "delay": 0.3 },
+            { "type": "pause", "seconds": 2, "start": "after", "delay": 0 }
+          ] }
+      ] }
+  ]
+}

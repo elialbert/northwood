@@ -11,7 +11,8 @@ over MCP. Plans and decisions: `docs/STAGING.md` and `docs/SOUND.md`.
 - Staging: pick from 12 sets, 24 characters, and 16 props by theme, or "Surprise me".
 - Script: every scene, beat and cue can be edited, or typed in as plain text.
 - Swapping a scene's set or cast, props that change hands, a per-user library.
-- Voices (optional add-on, `npm run voices`), recording, mouths that follow the sound.
+- Voices (optional add-on, `npm run voices`; on by default in new films once
+  installed), recording, mouths that follow the sound.
 - Gestures, scene music, set ambience, and sound effects, all synthesized in code.
 - A workshop for building or changing puppets.
 - Export to MP4 with sound. Needs `ffmpeg`.

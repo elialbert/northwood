@@ -12,7 +12,7 @@ import { applyEdit, Edit, EditError } from "../film/edits.ts";
 import { Film } from "../film/schema.ts";
 import { loadLibrary, saveToLibrary } from "./library.ts";
 import { mcpServer, type Room } from "./mcp.ts";
-import { Sound } from "./sound.ts";
+import { installed, Sound } from "./sound.ts";
 import { Store } from "./store.ts";
 
 const PORT = Number(process.env.PORT ?? 4400);
@@ -109,7 +109,7 @@ http.on("upgrade", (req, socket, head) => {
         else if (msg.type === "trash") { store.trash(msg.file); tellAll(filmsMessage()); }
         else if (msg.type === "duplicate") { store.duplicate(msg.file); tellAll(filmsMessage()); }
         else if (msg.type === "new") {
-          const blank = Film.parse({ version: 1, title: msg.title, story: msg.story, cast: [], sets: [], scenes: [] });
+          const blank = Film.parse({ version: 1, title: msg.title, story: msg.story, cast: [], sets: [], scenes: [], voices: installed() });
           store.open(store.create(applyEdit(blank, msg.stage, "user")));
         } else if (msg.type === "save") { saveToLibrary(store.film, msg.kind, msg.id, "user"); tellAll(libraryMessage()); ws.send(JSON.stringify({ type: "saved" })); }
         else waiting.get(msg.id)?.(msg.png);

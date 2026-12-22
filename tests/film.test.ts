@@ -5,7 +5,7 @@ import { applyEdit, EditError } from "../src/film/edits.ts";
 import { Film, problems } from "../src/film/schema.ts";
 import { compile, frameAt } from "../src/film/timeline.ts";
 
-const film = Film.parse(JSON.parse(readFileSync(new URL("../films/night-bus.json", import.meta.url), "utf8")));
+const film = Film.parse(JSON.parse(readFileSync(new URL("./fixtures/night-bus.json", import.meta.url), "utf8")));
 const beat = (f: Film, id: string) => f.scenes[0]!.beats.find((b) => b.id === id)!;
 
 test("the sample film is valid and about 30 seconds", () => {

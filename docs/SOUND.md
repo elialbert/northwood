@@ -5,7 +5,8 @@
 - **Voices are an optional add-on.** Kokoro and its model take about 800 MB, so they
   live in `voices/` with their own `package.json`: `npm run voices`. Without it,
   everything else works and lines are silent. It all runs on this machine.
-- **A film has voices on or off.** While on, any line without sound is voiced in the
+- **A film has voices on or off.** New films start with them on if the add-on is
+  installed. When they are off, a "Turn on voices" button sits by Play. While on, any line without sound is voiced in the
   background. Off removes generated speech and keeps recordings.
 - **Generated speech isn't an edit.** It never enters undo. Files are named by a hash
   of voice, speed and words, so undoing a change finds the old sound again, and
