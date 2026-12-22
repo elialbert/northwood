@@ -101,7 +101,10 @@ const http = createServer(async (req, res) => {
     if (!res.headersSent) res.writeHead(500).end();
   }
 });
-const vite = await createVite({ root: resolve("src/web"), appType: "spa", server: { middlewareMode: true, hmr: { server: http } } });
+const vite = await createVite({
+  root: resolve("src/web"),
+  cacheDir: resolve(".vite", String(PORT)), // two servers sharing one break each other
+  appType: "spa", server: { middlewareMode: true, hmr: { server: http } } });
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
 http.on("upgrade", (req, socket, head) => {

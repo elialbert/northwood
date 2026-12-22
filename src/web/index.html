@@ -8,6 +8,14 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <p id="starting">Opening the theater…</p>
+  <script>
+    // Everything else is hidden until main.ts has started, so say so if it can't.
+    for (const kind of ["error", "unhandledrejection"]) addEventListener(kind, (e) => {
+      const p = document.getElementById("starting");
+      if (p) p.textContent = `The page couldn't start. Reload to try again. (${(e.reason || e.error || e).message || "a file didn't load"})`;
+    }, true);
+  </script>
   <div id="home" hidden>
     <header>
       <h1>Northwood</h1>

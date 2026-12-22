@@ -371,3 +371,4 @@ function connect() {
 let goToFilm = false;
 route();
 connect();
+$("starting").remove();
