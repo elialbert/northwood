@@ -2,9 +2,9 @@
 
 ## Where it stands
 
-You can start a film from ready-made parts, write its script, hear it, record
-your own lines, and export a video, all in the page. The AI can stage and direct
-over MCP. Plans and decisions: `docs/STAGING.md` and `docs/SOUND.md`.
+You pick toys, say what happens, and an AI crew stages it. You watch, give notes,
+and export a video or GIF, all in the page. Everything can also be edited by hand,
+and Claude Code can still direct over MCP. Plans and decisions: `docs/STAGING.md` and `docs/SOUND.md`.
 
 **Works:**
 - The main flow: pick toys, say what happens, press "Action!", watch, send a note,
@@ -24,29 +24,32 @@ over MCP. Plans and decisions: `docs/STAGING.md` and `docs/SOUND.md`.
 - Light that turns to dusk or night (birds give way to crickets), camera glides, a
   single tear, two-colour flowers, and props that squash when jumped on.
 - A workshop for building or changing puppets.
-- Export to MP4 with sound. Needs `ffmpeg`.
+- Export to MP4 with sound, or GIF. Needs `ffmpeg`.
 - Playback, scrubbing, beat strip, undo, locks, live updates, 17 MCP tools.
 
 **Checked** in headless Chrome, with a fake microphone and software graphics, on
-scratch copies. Not checked: a real microphone, or how anything sounds to
-a person: tunes and effects were only checked by measurement and spectrogram.
+scratch copies. Not checked: a real microphone, Haiku, or the page on a real phone.
+Tunes and effects were only checked by measurement and spectrogram.
 
-**Test 2, first try:** Claude staged a six-beat, 38-second scene through the MCP
-tools, with a made-up story. It needed no retries. What it showed:
-- Close shots got crowded, so they now show only the people they're on.
-- "Surprised" kept the mouth open, so it now settles after a second.
-- Expressions still last until the next `emote`; the tools' instructions say so.
-- Lines come out flat. Recording is the real fix.
+**What the three tests say so far:**
+1. *Is it charming?* The owner says yes, and is enjoying it.
+2. *Can the AI stage a scene?* Yes. Sonnet turns four messy lines into a short film
+   in about 25 seconds. Generated voices are still flat; recording is the real fix.
+3. *Do notes in a row improve it?* Mostly. The owner gave five on one film, 6 to 21
+   seconds each with Opus, and called a few retries normal. What went wrong:
+   - A note goes with the beat on screen when typing starts. New lines meant to
+     replace the opening were added to that beat instead. Not fixed.
+   - Handing over a prop made it jump. Fixed: it now travels.
 
-## Next, in order
+## Next
 
-1. **Test 1, needs the owner's eye and ear:** is it charming? Fix the puppets,
-   movement or voices before adding more.
-2. **Test 3, needs the owner:** five notes in a row on one scene, given to the AI.
-   Does each improve it without breaking the rest?
-3. **Whatever tests 1 and 3 ask for:** more parts, gestures, or tunes.
-
-4. **Gestures as data:** let the crew invent and save new gestures without code.
+1. **Hear from the owner** after more play, and read `library/wishes.local.md`: it
+   shows what the toy box needs most. A test on scratch copies
+   already wished for eating a prop, so it vanishes.
+2. **Notes that aren't about this moment.** Make the crew ask, or judge better, when
+   a note could mean another beat. "About: ..." under the box switches it by hand.
+3. **Gestures as data:** let the crew invent and save new gestures without code.
+4. **Smaller:** bigger subtitles in GIFs.
 
 The rules stay fixed (paper puppets, one stage, one look, named marks) and the toy
 box grows. Anything added must work for every film. Leave accounts and hosting.
@@ -59,6 +62,10 @@ box grows. Anything added must work for every film. Leave accounts and hosting.
   instructions tell it not to.
 - The LLM must read a film before changing it, and again before changing anything the
   user has changed since. `Store.edit` refuses otherwise.
+- The crew's session logs are in `~/.claude/projects/-tmp-northwood-crew/`: notes,
+  tool calls, and which model did the work. "Usual model" is Claude Code's default.
+- Playing the sample with voices on edits `films/night-bus.json`. Don't commit that;
+  tests use their own copy in `tests/fixtures/`.
 - Undo is one shared history, so it can undo the other side's change. It is lost
   on restart and when another film is opened.
 - One film is open at a time, for every page and the LLM. There is no login, so

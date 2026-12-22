@@ -9,12 +9,14 @@ once. The limited choice is the fun part, so there is no freehand option here.
 ## How it goes
 
 1. Press **New film** or **New scene**.
-2. For a film, give it a title and, if you like, your story. A scene needs a title.
+2. Say what happens, in as few or as many words as you like. This can be left empty.
+   A film without a title gets one from the crew.
 3. Pick one set, one to five characters, and up to three props. Each shelf is
    grouped by theme and shown as pictures drawn by the real renderer. Themes can
    be mixed: a pirate in a kitchen is the point. In a new scene, what's already in
    this film comes first.
-4. Press **Set the stage**. Everyone stands on a mark. The scene has one short
+4. Press **Action!** and the crew stages what you wrote. With nothing written, the
+   button says **Set the stage**: everyone stands on a mark. The scene has one short
    placeholder beat, so it can be played and looked at straight away.
 5. You and the AI take it from there.
 
@@ -68,8 +70,11 @@ Everything a person needs must be possible in the page, without the AI.
 
 - **Home.** All films as cards with a picture, title and length: open, duplicate,
   delete. Delete moves the file to `films/trash/`. First-time help sits here.
-- **Film.** The stage and a strip of beats, grouped by scene, on one side. The
-  other side has three tabs: **Script**, **Story**, and **Cast and sets**.
+- **Film.** The stage, a strip of beats grouped by scene, and the note box. A note is
+  about the beat on screen when typing starts, or the whole film. When the crew is
+  done, the page plays what changed. Every note that changes something is a take.
+- **Backstage** opens three tabs: **Script**, **Story**, and **Cast and sets**.
+- **Paste a scene, get a video** (`#quick`) is the whole trip with no choices.
 - **Script.** Scenes can be renamed, reordered, deleted, and restaged with a
   different set or cast. Beats can be added, reordered, reshot, locked and deleted.
   Every cue can be edited, with its timing tucked away. Enter in a line starts the
@@ -83,8 +88,8 @@ Everything a person needs must be possible in the page, without the AI.
 
 # Acting and the workshop
 
-- **Gestures** are a cue, `act`: nod, shake, jump, bow, lean, spin, shiver. They move
-  the whole puppet, since it has no arms, and play as part of `frameAt`.
+- **Gestures** are a cue, `act`: nod, shake, jump, bow, lean, spin, shiver, tear. They
+  move the whole puppet, since it has no arms, and play as part of `frameAt`.
 - **Close shots show only the people they're on.** Puppets stand near each other, so
   otherwise every close-up has half a neighbour in it.
 - **Surprise settles.** The open mouth lasts about a second.

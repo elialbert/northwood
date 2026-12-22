@@ -4,9 +4,9 @@ Make short films in a paper toy theater, together with an AI. You bring the
 story and the words. The AI is the crew: it builds puppets and sets from a
 parts kit, stages each beat, and films it while you watch, pause, and give notes.
 
-**Status: early.** You can pick a set, characters, and props, write a script, and
-play it with voices, yours or generated. Say what happens and give notes in the page:
-your own Claude Code does the staging, there or over MCP.
+**Status: early, and fun.** Pick a set, characters and props, say what happens in a
+few messy lines, and press Action. Then watch and give notes: "he should hesitate",
+"make it night". Every note makes a new take. Or paste a scene and get a video back.
 
 ## Run it
 
@@ -19,15 +19,20 @@ npm run check        # types and tests
 npm run voices       # optional: speech, about 800 MB, runs on your machine
 ```
 
-Exporting a video needs `ffmpeg`.
+Videos and GIFs need `ffmpeg`. Your films are `films/*.local.json`, which git
+ignores, so back them up yourself.
 
-Press **Start a new film**, pick your set and characters, and write. Edits save as
-you go. Your films are `films/*.local.json`, which git ignores, so back them up yourself.
+## Bring your own AI
 
-## Bring in the AI
+The crew is your own [Claude Code](https://claude.com/claude-code). Install it, run
+`claude` once to log in, and the note box works. Each note runs in the background
+and counts towards your usage. It can change films and nothing else on your computer.
+Pick the model beside the note box; Sonnet does well.
 
-With the server running and the page open, start Claude Code in this folder. It
-finds the `northwood` tools through `.mcp.json` (approve them when asked). Then try:
+Without it, everything still works by hand under **Backstage**.
+
+You can also direct from the terminal. With the server running and the page open,
+start Claude Code in this folder and approve the `northwood` tools. Then try:
 
 > Look at the film, then make Pim more nervous in the first beat and play it for me.
 
@@ -39,9 +44,9 @@ finds the `northwood` tools through `.mcp.json` (approve them when asked). Then 
 | `HANDOFF.md` | where it stands and what to do next |
 | `src/film/` | the film document, edits, and timeline; no browser or server code |
 | `src/web/` | the page and the puppet drawing |
-| `src/server/` | page server, live updates, and MCP tools |
+| `src/server/` | page server, live updates, the crew, and MCP tools |
 | `docs/STAGING.md` | the library, starting films and scenes, and the interface |
-| `docs/SOUND.md` | voices, recording, and export |
+| `docs/SOUND.md` | voices, recording, video and GIF |
 | `voices/` | the optional speech add-on |
 | `library/` | ready-made sets, characters, and props |
 | `films/` | films, one JSON file each |

@@ -69,7 +69,7 @@ note, with no built-in tools, so a note can change the film and nothing else.
 - **Recording your own lines** is a core feature. It fixes the acting and is the
   most joint part of the project.
 - **Mouths** follow the loudness of the audio.
-- **Music and effects:** a small tagged library the LLM picks from. No generation.
+- **Music and effects:** a small set, made in code, that the LLM picks from.
 
 ## The three tests
 
