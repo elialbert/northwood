@@ -6,11 +6,11 @@ import type { z } from "zod";
 const isOnStage = (m: z.infer<typeof Mark>) => m.x >= 0 && m.x <= STAGE.width;
 
 export function openingScene(id: string, title: string, set: StageSet, cast: Character[], props: Prop[]): Scene {
-  const onStage = set.marks.filter(isOnStage).sort((a, b) => a.x - b.x);
+  const onStage = set.marks.filter((m) => isOnStage(m) && !m.special).sort((a, b) => a.x - b.x);
   // Spread people out; anyone who doesn't fit waits in the wings.
   const n = Math.min(cast.length, onStage.length);
   const used = Array.from({ length: n }, (_, i) => onStage[Math.floor(((i + 0.5) * onStage.length) / n)]!);
-  const wings = set.marks.filter((m) => !isOnStage(m));
+  const wings = set.marks.filter((m) => !isOnStage(m) && !m.special);
   const spare = wings.length ? wings : onStage;
   const opening = cast.map((c, i) => {
     const mark = used[i] ?? spare[(i - n) % spare.length]!;
@@ -46,7 +46,7 @@ export function restage(scene: Scene, from: StageSet, set: StageSet, cast: Chara
     const x = from.marks.find((m) => m.id === id)?.x ?? STAGE.width / 2;
     const off = x < 0 || x > STAGE.width;
     const near = [...set.marks].sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
-    return (near.find((m) => !avoid.has(m.id) && (off || isOnStage(m))) ?? near[0]!).id;
+    return (near.find((m) => !avoid.has(m.id) && (off || isOnStage(m)) && !m.special) ?? near[0]!).id;
   };
   const fresh = openingScene(scene.id, scene.title, set, cast, props);
   const used = new Set<string>(); // on-stage marks already taken
@@ -60,7 +60,7 @@ export function restage(scene: Scene, from: StageSet, set: StageSet, cast: Chara
     if (old && "at" in old) return { prop: p.prop, at: nearest(old.at) };
     return { prop: p.prop, at: claim(nearest("at" in p ? p.at : set.marks.find(isOnStage)?.id ?? set.marks[0]!.id, used)) };
   });
-  const beats = scene.beats.map((b) => ({ ...b, cues: b.cues.map((c) => c.type === "move" || (c.type === "throw" && !cast.some((x) => x.id === c.to)) ? { ...c, to: nearest(c.to) } : c) }));
+  const beats = scene.beats.map((b) => ({ ...b, cues: b.cues.map((c) => c.type === "move" || (c.type === "throw" && !cast.some((x) => x.id === c.to)) ? { ...c, to: nearest(c.to) } : c.type === "send" ? { ...c, to: nearest(c.to) } : c.type === "put" && c.on ? { ...c, on: nearest(c.on) } : c) }));
   return { ...scene, set: set.id, opening, props: placed, beats };
 }
 

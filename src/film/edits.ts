@@ -142,7 +142,7 @@ export function applyEdit(film: Film, given: Edit, by: Author): Film {
       const gone = next.props.filter((p) => !props.includes(p) && scene.beats.some((b) => b.cues.some((q) => "prop" in q && q.prop === p.id)));
       if (gone.length) throw new EditError(`${gone.map((p) => p.name).join(" and ")} is still used in "${scene.title}". Remove those cues first.`);
       const done = restage(scene, old, set, cast, props);
-      const here = new Set(cast.map((c) => c.id));
+      const here = new Set([...cast, ...props].map((x) => x.id));
       done.beats.forEach((b) => { b.shot.on = b.shot.on.filter((x) => here.has(x)); });
       next.scenes[i] = done; break;
     }

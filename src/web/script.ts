@@ -1,20 +1,21 @@
 // The script tab: every scene, beat and cue, all editable by hand.
 import { GAITS, GESTURES, POSES } from "../film/acting.ts";
 import { applyEdit, type Edit } from "../film/edits.ts";
-import { Effect, Emotion, Music, type Beat, type Cue, type Film, type Scene } from "../film/schema.ts";
+import { Effect, Emotion, Music, Puppet, type Beat, type Cue, type Film, type Scene } from "../film/schema.ts";
 import { readScript } from "../film/script.ts";
 import { freeId, placeholder } from "../film/staging.ts";
 import { $, BLANK, button, el, field, redraw, select } from "./dom.ts";
 
 type Kind = Cue["type"];
-const VERB: Record<Kind, string> = { line: "says", move: "goes to", emote: "feels", face: "turns to", act: "does a", pose: "holds a pose:", eat: "eats", throw: "throws", sound: "Sound of", light: "Light turns to", take: "picks up", put: "puts down", pause: "Pause" };
-const ACTIONS: [Kind, string][] = [["move", "Move"], ["emote", "Change expression"], ["act", "Gesture"], ["pose", "Pose"], ["face", "Turn"], ["take", "Pick up a prop"], ["put", "Put down a prop"], ["eat", "Eat a prop"], ["throw", "Throw a prop"], ["sound", "Sound effect"], ["light", "Change the light"], ["pause", "Pause"]];
-const PROP_CUES = new Set<Kind>(["take", "put", "eat", "throw"]);
+const VERB: Record<Kind, string> = { line: "says", move: "goes to", emote: "feels", face: "turns to", act: "does a", pose: "holds a pose:", eat: "eats", throw: "throws", sound: "Sound of", light: "Light turns to", take: "picks up", put: "puts down", pause: "Pause", send: "By itself,", write: "writes on", dress: "changes their" };
+const ACTIONS: [Kind, string][] = [["move", "Move"], ["emote", "Change expression"], ["act", "Gesture"], ["pose", "Pose"], ["face", "Turn"], ["take", "Pick up a prop"], ["put", "Put down a prop"], ["eat", "Eat a prop"], ["throw", "Throw a prop"], ["write", "Write or stamp"], ["send", "Move a prop by itself"], ["dress", "Change hat or hair"], ["sound", "Sound effect"], ["light", "Change the light"], ["pause", "Pause"]];
+const PROP_CUES = new Set<Kind>(["take", "put", "eat", "throw", "send", "write"]);
 type Option = [value: string, text: string, group?: string];
 const plain = (x: string) => x.replaceAll("-", " ");
 const GESTURE_OPTIONS = Object.entries(GESTURES).map(([k, v]): Option => [k, plain(k), v.group]);
 const POSE_OPTIONS = Object.entries(POSES).map(([k, v]): Option => [k, plain(k), { body: "Body", hands: "Hands", head: "Head" }[v.slot]]);
 const GAIT_OPTIONS = Object.keys(GAITS).map((k): Option => [k, k === "walk" ? "normally" : plain(k)]);
+const HAIR = Puppet.shape.hair.options, HATS = Puppet.shape.hat.unwrap().options, FACE = Puppet.shape.extra.unwrap().options;
 const base = { start: "after", delay: 0 } as const;
 
 export class Script {
@@ -40,7 +41,7 @@ export class Script {
   }
 
   private beatIds() { return this.film!.scenes.flatMap((s) => s.beats.map((b) => b.id)); }
-  private name(id: string) { return this.film!.cast.find((c) => c.id === id)?.name ?? id; }
+  private name(id: string) { return this.film!.cast.find((c) => c.id === id)?.name ?? this.film!.props.find((p) => p.id === id)?.name ?? id; }
 
   /** Change a beat as it is now, not as it was when the page was drawn. */
   private change(id: string, how: (b: Beat) => void) {
@@ -135,6 +136,7 @@ export class Script {
       ...everyone.map((w): [string, string] => [`${f}:${w}`, `${f === "close" ? "Close on" : "Medium on"} ${this.name(w)}`]),
       ...(everyone.length > 1 && f === "medium" ? [[`medium:${everyone.join(",")}`, "Medium on everyone"] as [string, string]] : [])])];
     if (!shots.some(([v]) => v === shot)) shots.push([shot, `${beat.shot.frame === "close" ? "Close on" : "Medium on"} ${beat.shot.on.map((x) => this.name(x)).join(" and ")}`]);
+    for (const p of scene.props) if (shot !== `close:${p.prop}`) shots.push([`close:${p.prop}`, `Close on ${this.name(p.prop)}`]);
     const box = el("div", { className: `beat${beat.locked ? " locked" : ""}` },
       el("header", {},
         button("▶", () => this.act.play(beat.id), "Play this beat", "quiet"),
@@ -178,6 +180,9 @@ export class Script {
       : type === "emote" ? [{ type, who: who[0]!, emotion: "happy", ...base }]
       : type === "face" ? [{ type, who: who[0]!, toward: who[1] ?? "left", ...base }]
       : type === "throw" ? scene.props.flatMap((p) => who.flatMap((w) => [...who.filter((x) => x !== w), film.sets.find((s) => s.id === scene.set)!.marks[0]!.id].map((to): Cue => ({ type, who: w, prop: p.prop, to, ...base }))))
+      : type === "send" ? scene.props.map((p): Cue => ({ type, prop: p.prop, to: film.sets.find((s) => s.id === scene.set)!.marks.find((m) => m.x > 0)!.id, how: "slide", seconds: 1, ...base }))
+      : type === "write" ? scene.props.flatMap((p) => who.map((w): Cue => ({ type, who: w, prop: p.prop, text: "Approved", how: "write", ...base })))
+      : type === "dress" ? [{ type, who: who[0]!, hat: "cap", ...base }]
       : type === "take" || type === "put" || type === "eat" ? scene.props.flatMap((p) => who.map((w): Cue => ({ type, who: w, prop: p.prop, ...base }))) : [];
     // For props, use the first person and prop for whom it's possible at this point.
     const works = tries.find((cue) => {
@@ -200,6 +205,7 @@ export class Script {
     const parts: (Node | string)[] = cue.type === "pause" ? [el("span", { textContent: "Pause for" }), seconds("seconds", "Seconds", cue.seconds, 0.1, (n) => set((c) => { c.seconds = n; })), "s"]
       : cue.type === "sound" ? [el("span", { textContent: VERB.sound }), select(`${key}:sound`, "Sound", cue.sound, Effect.options.map((x) => [x, x]), (v) => { this.act.tryEffect(v as Effect); set((c) => { c.sound = v; }); }), button("Hear", () => this.act.tryEffect(cue.sound), "Hear this sound", "quiet")]
       : cue.type === "light" ? [el("span", { textContent: VERB.light }), pick("to", "Light", cue.to, [["day", "day"], ["dusk", "dusk"], ["night", "night"]]), "over", seconds("seconds", "Seconds", cue.seconds, 0.1, (n) => set((c) => { c.seconds = n; })), "s"]
+      : cue.type === "send" ? [el("span", { textContent: VERB.send }), pick("prop", "Prop", cue.prop, scene.props.map((p) => [p.prop, film.props.find((x) => x.id === p.prop)!.name])), pick("how", "How", cue.how, [["slide", "goes straight"], ["toss", "flies in an arc"], ["zip", "spins off"]]), pick("to", "Where", cue.to, film.sets.find((s) => s.id === scene.set)!.marks.map((m) => [m.id, m.description])), "over", seconds("seconds", "Seconds", cue.seconds, 0.1, (n) => set((c) => { c.seconds = n; })), "s"]
       : [pick("who", "Who", cue.who, people)];
     if (cue.type === "line") parts.push(field(`cue:${key}`, cue.text, `Line for ${this.name(cue.who)}`, (text) => this.act.edit({ op: "set_line", beat: beat.id, cue: i, text }), { className: "words", wrap: true, enter: () => this.addLine(scene, this.current(beat.id) ?? beat, i + 1),
       unused: () => { if (beat.cues.length > 1) this.change(beat.id, (b) => { b.cues.splice(i, 1); }); } }));
@@ -209,7 +215,14 @@ export class Script {
     if (cue.type === "act") parts.push(pick("action", "Gesture", cue.action, GESTURE_OPTIONS));
     if (cue.type === "pose") parts.push(pick("pose", "Pose", cue.pose, POSE_OPTIONS));
     if (cue.type === "face") parts.push(pick("toward", "Toward", cue.toward, [["left", "the left"], ["right", "the right"], ...people.filter(([id]) => id !== cue.who)]));
-    if ("prop" in cue) parts.push(pick("prop", "Prop", cue.prop, scene.props.map((p) => [p.prop, film.props.find((x) => x.id === p.prop)!.name])));
+    if (cue.type === "dress") {
+      const part = (k: "hair" | "hat" | "extra", label: string, options: readonly string[]) => select(`${key}:${k}`, label, cue[k] ?? "", [["", `${label.toLowerCase()} as before`], ...options.map((x): Option => [x, `${label.toLowerCase()}: ${plain(x)}`])], (v) => set((c) => { if (v) c[k] = v; else delete c[k]; }));
+      parts.push(part("hat", "Hat", HATS), part("hair", "Hair", HAIR), part("extra", "Face", FACE));
+    }
+    if ("prop" in cue && cue.type !== "send") parts.push(pick("prop", "Prop", cue.prop, scene.props.map((p) => [p.prop, film.props.find((x) => x.id === p.prop)!.name])));
+    if (cue.type === "write") parts.push(pick("how", "How", cue.how, [["write", "by hand"], ["stamp", "with a stamp"]]), field(`${key}:text`, cue.text, "What it says", (text) => set((c) => { c.text = text.slice(0, 80); }), { className: "words" }));
+    if (cue.type === "put") parts.push(select(`${key}:on`, "Where", cue.on ?? "", [["", "where they stand"], ...film.sets.find((s) => s.id === scene.set)!.marks.map((m): Option => [m.id, m.description])], (v) => set((c) => { if (v) c.on = v; else delete c.on; })));
+    if (cue.type === "throw" && people.some(([id]) => id === cue.to)) parts.push(select(`${key}:hits`, "Caught", cue.hits ? "hits" : "", [["", "who catches it"], ["hits", "who gets hit by it"]], (v) => set((c) => { if (v) c.hits = true; else delete c.hits; })));
     if (cue.type === "throw") parts.push(pick("to", "To", cue.to, [...people.filter(([id]) => id !== cue.who).map(([id, name]): Option => [id, `to ${name}`]), ...film.sets.find((s) => s.id === scene.set)!.marks.map((m): Option => [m.id, m.description])]));
     const row = el("div", { className: `cue ${cue.type}` }, ...parts, el("span", { className: "gap" }),
       ...(cue.type === "line" ? [this.mic(beat, cue, i)] : []),

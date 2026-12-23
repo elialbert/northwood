@@ -150,6 +150,10 @@ const EFFECTS: Record<Effect, () => Float32Array> = {
   sparkle: () => fill(seconds(1.4), (t) => [1047, 1319, 1568, 2093, 2637, 3136].reduce((a, f, i) => a + 0.5 * ding(f, t - i * 0.08, 5), 0)),
   gulp: () => { const g = glide(420, 130, 0.13), h = glide(230, 480, 0.1); return fill(seconds(0.42), (t) => t < 0.16 ? Math.sin(g(t)) * Math.sin((Math.PI * t) / 0.16) : t < 0.2 ? 0 : Math.sin(h(t - 0.2)) * Math.exp(-14 * (t - 0.2)) * Math.min(1, (t - 0.2) / 0.01)); },
   drumroll: () => { const r = noise(16); return low(fill(seconds(2), (t) => { const u = (t * 26) % 1, hit = t > 1.72 ? Math.exp(-13 * (t - 1.72)) * 2.2 : (0.25 + 0.5 * (t / 1.72)) * Math.exp(-5 * u); return (r() * 0.8 + Math.sin(TAU * 185 * t) * 0.6) * hit; }), 3800); },
+  tick: () => fill(seconds(0.3), (t) => (Math.sin(TAU * 3900 * t) + 0.6 * Math.sin(TAU * 6100 * t) + 0.3 * Math.sin(TAU * 2300 * t)) * Math.exp(-60 * t)),
+  plink: () => fill(seconds(0.6), (t) => (Math.sin(TAU * 2350 * t) + 0.5 * Math.sin(TAU * 3720 * t) * Math.exp(-14 * t) + 0.3 * Math.sin(TAU * 1180 * t)) * Math.exp(-15 * t)),
+  thud: () => { const r = noise(17), g = glide(150, 55, 0.12); return low(fill(seconds(0.5), (t) => (Math.sin(g(t)) + r() * 0.5 * Math.exp(-40 * t)) * Math.exp(-13 * t)), 1200); },
+  splat: () => { const r = noise(18), g = glide(260, 90, 0.1); return low(fill(seconds(0.5), (t) => r() * (Math.exp(-26 * t) + 0.4 * Math.exp(-9 * t) * Math.max(0, Math.sin(TAU * 17 * t))) + 0.7 * Math.sin(g(t)) * Math.exp(-24 * t)), (t) => 900 + 2600 * Math.exp(-20 * t)); },
   fail: () => { const notes = [[0, 311, 0.32], [0.36, 294, 0.32], [0.72, 277, 0.32], [1.08, 262, 1.0]]; return low(fill(seconds(2.2), (t) => notes.reduce((a, [at, f, len]) => { const u = t - at!; if (u < 0 || u > len!) return a; const w = len === 1 ? Math.sin(TAU * 5.5 * u) * 0.35 : 0; let x = 0; for (let h = 1; h < 8; h++) x += Math.sin(TAU * f! * h * u + w * h) / h; return a + x * Math.min(1, u / 0.03) * Math.min(1, (len! - u) / 0.08); }, 0)), 1300); },
 };
 

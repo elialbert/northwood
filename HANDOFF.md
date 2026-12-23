@@ -1,4 +1,4 @@
-# Handoff (2026-12-22)
+# Handoff (2026-12-23)
 
 ## Where it stands
 
@@ -15,13 +15,16 @@ and Claude Code can still direct over MCP. Plans and decisions: `docs/STAGING.md
   They live in `films/takes/`. The script editor is behind "Backstage".
 - Wishes: what the crew couldn't do goes in `library/wishes.local.md`.
 - Home page: films as cards; start, open, duplicate, delete (to `films/trash/`).
-- Staging: pick from 12 sets, 24 characters, and 16 props by theme, or "Surprise me".
+- Staging: pick from 26 sets, 24 characters, and 37 props by theme, or "Surprise me".
 - Script: every scene, beat and cue can be edited, or typed in as plain text.
 - Swapping a scene's set or cast, props that change hands, a per-user library.
 - Voices (optional add-on, `npm run voices`; on by default in new films once
   installed), recording, mouths that follow the sound.
-- 118 gestures, 36 poses that hold, 24 ways to move, and 23 expressions, all in
-  tables in `src/film/acting.ts`. Props can be eaten and thrown.
+- 132 gestures, 43 poses that hold, 24 ways to move, and 23 expressions, all in
+  tables in `src/film/acting.ts`. Props can be eaten, thrown (and miss),
+  written on, stamped, and sent off by themselves.
+- Close shots on a prop, hats and hair that change mid-scene, scenery people stand
+  behind, and scenery that slides past a moving car.
 - Scene music, set ambience, and sound effects, all synthesized in code.
 - Light that turns to dusk or night (birds give way to crickets), camera glides, a
   single tear, two-colour flowers, and props that squash when jumped on.
@@ -82,6 +85,10 @@ box grows. Anything added must work for every film. Leave accounts and hosting.
   in `src/film/synth.ts`. The tests check it is clean and loops.
 - A new gesture, pose or gait is one line in `src/film/acting.ts`. A new expression needs a
   name in `src/film/schema.ts` and a face in `src/web/theater.ts`.
+- `front` set pieces sort among the puppets by y. Marks that are table tops, ceilings
+  or windows are `special`: nobody is put there by default, and props there are drawn in front.
+- To keep a prop hidden until it's needed, start it on a mark behind someone (its place
+  is 105 to the right of the mark) and have them `take` it: it comes out of a pocket.
 - A new part needs an entry in `src/film/schema.ts` and a drawing in
   `src/web/kit.ts` (set pieces, props) or `theater.ts` (puppets).
 - `npm run dev` restarts when server or film code changes, and the page reconnects.

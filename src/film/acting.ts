@@ -6,7 +6,7 @@
 // Numbers are for a puppet facing right, feet at 0,0, up is minus: neck at -230,
 // middle of the head at -295, resting hands at 78,-96 and -78,-96.
 
-export type Sign = "exclaim" | "question" | "heart" | "sweat" | "zzz" | "anger" | "bulb" | "note" | "star" | "dots" | "cloud" | "sparkle" | "steam" | "puff";
+export type Sign = "exclaim" | "question" | "heart" | "sweat" | "zzz" | "anger" | "bulb" | "note" | "star" | "dots" | "cloud" | "sparkle" | "steam" | "puff" | "seed";
 export type Eyes = "shut" | "merry" | "wide" | "wink" | "half" | "cross" | "heart" | "swirl";
 export type Body = {
   /** Where the whole puppet is, off its mark. up is positive. */
@@ -22,13 +22,15 @@ export type Body = {
   fx: number; fy: number; fs: number; ff: number; fa: number;
   bx: number; by: number; bs: number;
   feet: number; away: number; tear: number;
+  /** How much their stick shows, whether they have sleeves out to their hands, and whether what they hold is in their teeth. */
+  stick: number; arms: number; teeth: number;
   eyes?: Eyes | undefined; /** How open the mouth is, unless they're talking. */ mouth?: number | undefined;
   /** Little paper signs, placed from the middle of the head. */
   signs: { sign: Sign; x: number; y: number; size: number; turn?: number }[];
 };
 export const REST: Body = {
   x: 0, up: 0, turn: 0, roll: 0, sx: 1, sy: 1, flip: 1, torso: 1, headX: 0, headY: 0, nod: 0, headFlip: 1, lookX: 0, lookY: 0,
-  fx: 78, fy: -96, fs: 0, ff: 0, fa: 0, bx: -78, by: -96, bs: 0, feet: 0, away: 0, tear: 0, signs: [],
+  fx: 78, fy: -96, fs: 0, ff: 0, fa: 0, bx: -78, by: -96, bs: 0, feet: 0, away: 0, tear: 0, stick: 1, arms: 0, teeth: 0, signs: [],
 };
 type Part = Partial<Body>;
 
@@ -124,6 +126,18 @@ export const GESTURES = {
   knock: g(HANDS, 1, "on a door in front of them", (p) => front(held(p, 0.15), 112 + bounce(p, 3) * 26, -210)),
   snap: g(HANDS, 0.8, "snaps their fingers", (p) => ({ ...front(held(p), 108, -256 - arc((p - 0.4) / 0.2) * 14, p < 0.45 ? 0.6 : 0, -PI / 4), ...(p > 0.4 ? sign("sparkle", (p - 0.4) / 0.6, 122, 22) : {}) })),
   conduct: g(HANDS, 2, "like an orchestra", (p) => ({ nod: 0.06 * wave(p, 2), ...front(held(p, 0.12), 112 + wave(p, 2) * 40, -260 + wave(p, 4) * 34, 0.8, -0.7), ...back(held(p, 0.12), -112 - wave(p, 2) * 40, -260 + wave(p, 4) * 34) })),
+  call: g(HANDS, 1.8, "hands cupped round the mouth, shouting far off", (p) => { const k = held(p, 0.15); return { nod: -0.1 * k, turn: 0.06 * k, sy: 1 + 0.03 * k * bounce(p, 3), ...front(k, 62, -262), ...back(k, 34, -240) }; }),
+  "finger-wave": g(HANDS, 1.6, "a small shy hello", (p) => { const k = held(p); return { nod: 0.1 * k, ...front(k, 84 + wave(p, 5) * 7 * k, -236) }; }),
+  spit: g(HEAD, 0.9, "something small, down and ahead", (p) => p < 0.45 ? { nod: -0.18 * from(p, 0, 0.4), headX: -6 * from(p, 0, 0.4) } : { nod: 0.24 * ease((1 - p) / 0.35), headX: 14 * ease((1 - p) / 0.35), mouth: p < 0.62 ? 7 : 0, signs: [{ sign: "seed" as const, x: 60 + (p - 0.45) * 190, y: 26 + ((p - 0.45) * 26) ** 2, size: p < 0.95 ? 1 : 0 }] }),
+  pant: g(HEAD, 2, "out of breath", (p) => { const k = held(p, 0.12); return { torso: 1 - 0.1 * k, turn: 0.12 * k, headY: 7 * k * bounce(p, 5), sy: 1 - 0.03 * k * bounce(p, 5), mouth: 5 + 9 * bounce(p, 5), ...front(k, 60, -92), ...rising("sweat", p, 3, 4) }; }),
+  "wet-thumb": g(HANDS, 1.3, "licks a thumb", (p) => { const k = held(p, 0.25); return { nod: 0.1 * k, ...front(k, 30, -254, 0.6, PI) }; }),
+  "press-thumb": g(HANDS, 1.6, "a thumb firmly down on something ahead, waist high", (p) => { const k = held(p, 0.2); return { turn: 0.13 * k, nod: 0.16 * k, lookY: 7 * k, headY: 4 * k, ...front(k, 104, -150 + 12 * from(p, 0.3, 0.45), 0.6, PI / 2) }; }),
+  "rub-clean": g(HANDS, 2.4, "gently wipes something ahead with a thumb", (p) => { const k = held(p, 0.15); return { turn: 0.1 * k, nod: 0.16 * k, lookY: 7 * k, ...front(k, 108 + wave(p, 4) * 16 * k, -178, 0.5, PI / 2) }; }),
+  "comb-hair": g(HANDS, 2, "or slicks it down by hand", (p) => { const k = held(p, 0.12), q = (p * 3) % 1; return { nod: -0.06 * k, ...front(k, 52 - 84 * q, -352 + 20 * q) }; }),
+  "wet-hair": g(HANDS, 2, "stoops, scoops up water and tips it over their head", (p) => { const dip = arc(p / 0.4), up = held((p - 0.35) / 0.65, 0.25); return { torso: 1 - 0.34 * dip, turn: 0.24 * dip, eyes: p > 0.5 && p < 0.85 ? "shut" : undefined, ...front(held(p, 0.15), mix(96, 34, from(p, 0.35, 0.55)), mix(-40, -356, from(p, 0.35, 0.55))), ...back(held(p, 0.15), mix(60, -34, from(p, 0.35, 0.55)), mix(-36, -356, from(p, 0.35, 0.55))), signs: p < 0.55 ? [] : [-1, 0, 1].map((i) => { const q = clamp((p - 0.55) / 0.45); return { sign: "sweat" as const, x: i * (34 + 40 * q), y: -72 + q * q * 130, size: up * 0.9 }; }) }; }),
+  "hitch-up": g(HANDS, 1.8, "tugs up trousers or a skirt, both hands", (p) => { const k = held(p, 0.12), tug = bounce(p, 3); return { up: 14 * tug * k, x: wave(p, 3) * 5 * k, torso: 1 + 0.03 * tug * k, ...front(k, 62, -58 - 46 * tug), ...back(k, -62, -58 - 46 * tug) }; }),
+  "bear-down": g(HANDS, 1.8, "all their weight on something ahead, waist high", (p) => { const k = held(p, 0.2), t = Math.floor(p * 30) % 2 ? 1 : -1; return { turn: 0.16 * k, headX: 8 * k, headY: 8 * k, x: t * 1.6 * k, eyes: k > 0.7 ? "shut" : undefined, ...front(k, 102, -146), ...back(k, 82, -164), ...(p > 0.3 ? sign("sweat", (p - 0.3) / 0.7, -70, -40) : {}) }; }),
+  heave: g(HANDS, 1.6, "pulls hard on something, leaning back", (p) => { const k = held(p, 0.2), q = bounce(p, 3); return { turn: -0.16 * k * (0.5 + 0.5 * q), x: -12 * k * q, ...front(k, 128 - 34 * q, -170), ...back(k, 96 - 34 * q, -156) }; }),
   // Whole body
   jump: g(BODY, 0.6, "squashes a loose prop it lands on", (p) => ({ up: arc(p) * 130 }), { lands: true }),
   "big-jump": g(BODY, 1, "crouches first; squashes too", (p) => p < 0.25 ? { sy: 1 - 0.22 * arc(p / 0.25), sx: 1 + 0.1 * arc(p / 0.25) } : { up: arc((p - 0.25) / 0.6) * 270, sy: 1 + 0.12 * arc((p - 0.25) / 0.6) - 0.2 * arc((p - 0.85) / 0.15) }, { lands: true }),
@@ -189,6 +203,8 @@ export const GESTURES = {
   speechless: g(FEEL, 1.8, "three dots", (p) => ({ eyes: p > 0.45 && p < 0.52 ? "shut" : undefined, ...sign("dots", p, 98, -84) })),
   sparkle: g(FEEL, 1.4, "shines with pride or magic", (p) => ({ nod: -0.06 * held(p), signs: [0, 1, 2, 3].map((i) => ({ sign: "sparkle" as const, x: [-94, 92, -78, 104][i]!, y: [-70, -96, 40, 20][i]!, size: arc(p * 2.4 - i * 0.42) })) })),
   // With what they hold
+  peel: g(PROP, 2.2, "a fruit, or anything with a wrapper", (p) => { const k = held(p, 0.12); return { nod: 0.16 * k, lookY: 6 * k, ...front(k, 64, -164), ...back(k, 60 + 34 * Math.abs(wave(p, 2)), -150 + 34 * ((p * 4) % 1)) }; }),
+  "flip-page": g(PROP, 1, "turns over a sheet of what they hold", (p) => { const k = held(p, 0.2); return { nod: 0.1 * k, lookY: 5 * k, ...front(k, 78, -178), ...back(k, mix(96, 40, from(p, 0.3, 0.7)), -178 - 60 * arc((p - 0.25) / 0.5)) }; }),
   offer: g(PROP, 1.5, "holds it out", (p) => ({ turn: 0.06 * held(p), ...front(held(p), 138, -160) })),
   "hold-up": g(PROP, 1.6, "high, for all to see", (p) => ({ lookY: -5 * held(p), ...front(held(p), 86, -330) })),
   inspect: g(PROP, 1.8, "up close", (p) => ({ nod: 0.14 * held(p), headX: 8 * held(p), lookY: 4 * held(p), ...front(held(p), 84 + wave(p, 2) * 6, -216) })),
@@ -199,9 +215,11 @@ export const GESTURES = {
   strum: g(PROP, 2, "plays it", (p) => ({ turn: wave(p, 2) * 0.05, nod: bounce(p, 4) * 0.08, ...front(held(p, 0.1), 40, -120), ...back(held(p, 0.1), 20, -104 + wave(p, 6) * 22), ...rising("note", p) })),
 } satisfies Record<string, Gesture>;
 
-/** What eating and throwing a prop look like. They are cues of their own, so not in the table. */
-export const EAT = 2, BITES = 3, THROW = 0.9, RELEASE = 0.35;
-const EATING: Gesture["body"] = (p) => ({ ...front(held(p, 0.12), 46, -240 + bounce(p, BITES * 2) * 14), nod: 0.1 * bounce(p, BITES), mouth: (p * BITES) % 1 < 0.4 ? 15 : 0, headY: 4 * bounce(p, 12) });
+/** What eating, throwing and writing on a prop look like. They are cues of their own, so not in the table. */
+export const BITE = 2 / 3, BITES = 3, THROW = 0.9, RELEASE = 0.35, DROP = 0.45, WRITE = 1.8, STAMP = 0.9;
+const EATING = (p: number, n: number): Part => ({ ...front(held(p, Math.min(0.12, 0.36 / n)), 46, -240 + bounce(p, n * 2) * 14), nod: 0.1 * bounce(p, n), mouth: (p * n) % 1 < 0.4 ? 15 : 0, headY: 4 * bounce(p, n * 4) });
+const WRITING = (p: number): Part => { const k = held(p, 0.12); return { nod: 0.17 * k, lookY: 6 * k, ...front(k, 74, -168), ...back(k, 62 + 30 * p + wave(p, 9) * 5, -176 + wave(p, 7) * 6) }; };
+const STAMPING = (p: number): Part => { const k = held(p, 0.2); return { turn: 0.12 * k, nod: 0.12 * k, lookY: 6 * k, ...front(k, 110, p < 0.4 ? -150 - 150 * from(p, 0.05, 0.35) : -300 + 158 * from(p, 0.4, 0.5)) }; };
 const THROWING: Gesture["body"] = (p) => p < RELEASE ? { turn: -0.2 * from(p, 0, RELEASE), ...front(from(p, 0, RELEASE * 0.8), 20, -330) } : { turn: 0.16 * arc((p - RELEASE) / (1 - RELEASE)), ...front(ease((1 - p) / 0.4), mix(20, 140, from(p, RELEASE, RELEASE + 0.12)), mix(-330, -230, from(p, RELEASE, RELEASE + 0.12))) };
 
 // Poses. One of each slot at a time, so someone can sit, cover their eyes and look down.
@@ -227,12 +245,19 @@ export const POSES = {
   giant: pose("body", "", { sx: 1.5, sy: 1.5 }, true),
   tremble: pose("body", "keeps shaking", (t) => ({ x: Math.floor(t * 12) % 2 ? 3.5 : -3.5 }), true),
   "hands-down": pose("hands", "the usual; ends any other hand pose", {}),
+  "waist-up": pose("body", "only their top half: behind a counter, in water, or at an upstairs window", { torso: 0.42, stick: 0 }, true),
   "hands-up": pose("hands", "surrender", { ...front(1, 104, -330), ...back(1, -104, -330) }),
   "hands-on-hips": pose("hands", "", { ...front(1, 66, -112), ...back(1, -66, -112) }),
   "arms-folded": pose("hands", "", { ...front(1, -14, -158), ...back(1, 28, -148) }),
   "arms-out": pose("hands", "sleepwalker or zombie", (t) => ({ ...front(1, 142, -206 + Math.sin(t * 3) * 5), ...back(1, 118, -186 - Math.sin(t * 3) * 5) })),
   "arms-wide": pose("hands", "", { ...front(1, 136, -216), ...back(1, -136, -216) }),
   "hands-clasped": pose("hands", "praying, begging or shy", { ...front(1, 34, -166), ...back(1, 14, -162) }),
+  "hands-clear": pose("hands", "palms up at shoulder height, touching nothing", { ...front(1, 104, -238), ...back(1, -104, -238), arms: 1 }),
+  "this-big": pose("hands", "both arms straight up, palms a foot apart: that much room", { ...front(1, 58, -478), ...back(1, -58, -478), arms: 1 }),
+  "arm-out": pose("hands", "one arm dead straight out ahead, and kept there", { ...front(1, 272, -200), arms: 1 }),
+  "make-big": pose("hands", "arms flung out to cover as much as they can", (t) => ({ ...front(1, 186, -330 + Math.sin(t * 5) * 5), ...back(1, -186, -330 - Math.sin(t * 5) * 5), arms: 1 })),
+  "at-the-wheel": pose("hands", "driving", (t) => ({ ...front(1, 112, -166 + Math.sin(t * 2) * 4), ...back(1, 92, -150 - Math.sin(t * 2) * 4) })),
+  "in-teeth": pose("hands", "what they hold goes between their teeth, and both hands are free", { teeth: 1 }),
   "cover-eyes": pose("hands", "", { ...front(1, 38, -304), ...back(1, -12, -304) }),
   "cover-ears": pose("hands", "", { ...front(1, 68, -296), ...back(1, -68, -296) }),
   "hand-on-chin": pose("hands", "thinking", { ...front(1, 34, -238) }),
@@ -293,16 +318,20 @@ export const POSE_TIME = 0.4; // seconds to get into one
 /** "nod (yes), wave (hello or goodbye), ..." for the AI. */
 export const listing = (table: Record<string, { about?: string; body: unknown }>) => Object.entries(table).map(([k, v]) => v.about ? `${k} (${v.about})` : k).join(", ");
 
+/** Cues that have a look of their own. */
+export type CueAct = "eat" | "throw" | "write" | "stamp";
+export const isGesture = (a: GestureName | CueAct): a is GestureName => a in GESTURES;
+
 /** What someone is doing with themselves at one moment. */
 export type Doing = {
-  act: { action: GestureName | "eat" | "throw"; p: number } | null;
+  act: { action: GestureName | CueAct; p: number; bites?: number } | null;
   /** Current poses, with the one each took over from and how far along that is. */
   poses: { now: PoseName; was: PoseName; p: number }[];
   going: { how: GaitName; s: number; p: number; far: number } | null;
   near: number; /** They are reaching for each other, so each goes half way. */ both: boolean;
 };
 
-const SCALES = new Set(["sx", "sy", "flip", "torso", "headFlip"]);
+const SCALES = new Set(["sx", "sy", "flip", "torso", "headFlip", "stick"]);
 const HAND = new Set(["fx", "fy", "fs", "ff", "fa", "bx", "by", "bs"]);
 /** Lay one thing on top of another: sizes multiply, offsets add, and a hand in use wins. */
 function add(a: Body, part: Part): Body {
@@ -333,7 +362,7 @@ export function bodyAt(d: Doing, t: number, height = 1): Body {
   }
   if (d.going) body = add(body, gait(d.going.how).body(d.going.s, d.going.p, d.going.far));
   if (d.act) {
-    const { action, p } = d.act, part = action === "eat" ? EATING(p, d.near) : action === "throw" ? THROWING(p, d.near) : gesture(action).body(p, d.near / height);
+    const { action, p } = d.act, part = action === "eat" ? EATING(p, d.act.bites ?? BITES) : action === "throw" ? THROWING(p, d.near) : action === "write" ? WRITING(p) : action === "stamp" ? STAMPING(p) : gesture(action).body(p, d.near / height);
     if (d.both) part.x = (part.x ?? 0) / 2;
     // Hands leave from, and go back to, wherever the pose has them.
     const from = (rest: number, now: number, v: number, s: number) => v + (now - rest) * (1 - s);

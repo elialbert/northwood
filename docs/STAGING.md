@@ -43,7 +43,7 @@ once. The limited choice is the fun part, so there is no freehand option here.
 
 A prop is a small thing with a kind and a colour. It stands beside a mark or is
 held by a character, one each. Two cues move it: `take` (from the floor, or from
-someone else) and `put` (down, where they stand). No coordinates. Who holds what is
+someone else) and `put` (down where they stand, or `on` a mark such as a table top). No coordinates. Who holds what is
 checked in order when a scene is edited, so nobody can put down what they don't have.
 Furniture and scenery are set pieces, not props.
 
@@ -100,7 +100,13 @@ Everything a person needs must be possible in the page, without the AI.
 - **Gestures that touch** (hug, bonk, high-five) reach whoever is in front, wherever
   they stand. If both reach, each goes half way.
 - **Props can be eaten or thrown**, to a person who catches it, or to a mark. An eaten
-  prop is gone for the rest of the scene.
+  prop is gone for the rest of the scene. A throw that `hits` isn't caught.
+- **`send` moves a prop with nobody touching it**: a pill pings off, an eagle lands.
+- **`write` changes what a page says**, by hand or with a stamp. `~~word~~` is crossed out.
+  Words are never drawn in mirror writing. Show them with a close shot on the prop.
+- **`dress` changes hat, hair, face or outfit** for the rest of the scene.
+- **Some poses have sleeves.** Where reach is the joke (an arm out of a window), the
+  puppet gets paper arms. Everything else stays mittens.
 - **Close shots show only the people they're on.** Puppets stand near each other, so
   otherwise every close-up has half a neighbour in it.
 - **Surprise settles.** The open mouth lasts about a second.

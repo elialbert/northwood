@@ -22,5 +22,32 @@
     {"id": "gift", "name": "Wrapped present", "kind": "gift", "color": "#5b4a7a"},
     {"id": "guitar", "name": "Guitar", "kind": "guitar", "color": "#c97a3c"},
     {"id": "sword", "name": "Sword", "kind": "sword", "color": "#c9a24a"}
+  ] },
+  { "name": "Kitchen and garden", "items": [
+    {"id": "tomato", "name": "Big yellow tomato", "kind": "tomato", "color": "#f0bf3c", "size": 1.3},
+    {"id": "peach", "name": "A peach", "kind": "fruit", "color": "#f0a070"},
+    {"id": "orange", "name": "An orange", "kind": "fruit", "color": "#ee8a2c"},
+    {"id": "grilled-cheese", "name": "Grilled cheese", "kind": "sandwich", "color": "#c98a44"},
+    {"id": "basin", "name": "Enamel basin", "kind": "basin", "color": "#fbf8f0"},
+    {"id": "kitchen-chair", "name": "Kitchen chair", "kind": "chair", "color": "#a8703f"},
+    {"id": "spoon", "name": "Teaspoon", "kind": "spoon", "color": "#cfd6da"},
+    {"id": "paper-cup", "name": "Brimful paper cup", "kind": "paper-cup", "color": "#fbf6ea"}
+  ] },
+  { "name": "Paperwork", "items": [
+    {"id": "clipboard", "name": "Clipboard", "kind": "clipboard", "color": "#a8784a"},
+    {"id": "form", "name": "A form", "kind": "paper", "color": "#fbf8ee"},
+    {"id": "photo", "name": "Penguin photo", "kind": "photo", "color": "#fbf8ee", "picture": "penguin"},
+    {"id": "stamp", "name": "Rubber stamp", "kind": "stamp", "color": "#8a3f34"},
+    {"id": "ink-pad", "name": "Ink pad", "kind": "ink-pad", "color": "#55606a"},
+    {"id": "marked-map", "name": "Map with places", "kind": "map", "color": "#e6cf9a", "text": "HERE\nTHERE\nLOST\nHOME", "size": 1.2}
+  ] },
+  { "name": "Useful things", "items": [
+    {"id": "thermometer", "name": "Meat thermometer", "kind": "thermometer", "color": "#cfd6da"},
+    {"id": "tablet", "name": "White tablet", "kind": "pill", "color": "#fdfbf4"},
+    {"id": "foam-pump", "name": "Hand foam", "kind": "pump", "color": "#8fc4c9"},
+    {"id": "undershirt", "name": "Damp undershirt", "kind": "undershirt", "color": "#e4e6e2"},
+    {"id": "comb", "name": "Pocket comb", "kind": "comb", "color": "#3a3538"},
+    {"id": "eagle", "name": "Wedge-tailed eagle", "kind": "eagle", "color": "#5a4030"},
+    {"id": "far-car", "name": "A car, far off", "kind": "car", "color": "#d8d0b8", "size": 0.6}
   ] }
 ] }

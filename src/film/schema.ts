@@ -29,7 +29,7 @@ export const Music = z.enum(["none", "gentle", "jolly", "sneaky", "sad", "spooky
 export type Music = z.infer<typeof Music>;
 export const Ambience = z.enum(["none", "waves", "wind", "crickets", "birds", "fire", "city", "rain", "hum"]);
 export type Ambience = z.infer<typeof Ambience>;
-export const Effect = z.enum(["knock", "creak", "bell", "ding", "splash", "thunder", "boing", "pop", "whoosh", "crash", "sparkle", "gulp", "drumroll", "fail"]);
+export const Effect = z.enum(["knock", "creak", "bell", "ding", "splash", "thunder", "boing", "pop", "whoosh", "crash", "sparkle", "gulp", "drumroll", "fail", "tick", "plink", "thud", "splat"]);
 export type Effect = z.infer<typeof Effect>;
 // What these look like, and what the AI is told about them, is in acting.ts.
 export const Gesture = z.enum(Object.keys(GESTURES) as [GestureName, ...GestureName[]]);
@@ -41,10 +41,10 @@ export type Gait = z.infer<typeof Gait>;
 
 // The parts kit. Characters are assembled from these; nobody draws freehand.
 export const Puppet = z.object({
-  body: z.enum(["bell", "box", "pear"]),
+  body: z.enum(["bell", "box", "pear", "robe", "bundle"]).describe("robe is a judge's robe or a dressing gown; bundle is wrapped in a blanket up to the chin"),
   head: z.enum(["round", "tall", "square"]),
-  hair: z.enum(["none", "bob", "tuft", "bun", "long", "curly"]),
-  hat: z.enum(["none", "cap", "cone", "brim", "crown", "witch", "tricorn", "helmet", "chef"]).default("none"),
+  hair: z.enum(["none", "bob", "tuft", "bun", "long", "curly", "side-part", "other-part"]).describe("the last two are the same hair combed one way and the other"),
+  hat: z.enum(["none", "cap", "cone", "brim", "crown", "witch", "tricorn", "helmet", "chef", "nightcap", "peaked", "straw"]).default("none").describe("peaked is an officer's cap"),
   ears: z.enum(["none", "cat", "rabbit", "bear"]).default("none"),
   extra: z.enum(["none", "glasses", "beard", "moustache", "eyepatch", "snout"]).default("none").describe("something on the face"),
   skin: color,
@@ -52,6 +52,7 @@ export const Puppet = z.object({
   outfit: color,
   accent: color,
   height: z.number().min(0.6).max(1.4).default(1).describe("1 is an average adult"),
+  build: z.number().min(0.5).max(1.5).default(1).describe("how broad; 0.5 is very thin"),
 });
 export type Puppet = z.infer<typeof Puppet>;
 
@@ -71,7 +72,8 @@ export const Mark = z.object({
   id,
   description: z.string(),
   x: z.number().min(-300).max(STAGE.width + 300),
-  y: z.number().min(400).max(STAGE.height).default(760),
+  y: z.number().min(100).max(STAGE.height).default(760),
+  special: z.boolean().optional().describe("not somewhere to stand by chance: a table top, a ceiling, an upstairs window"),
 });
 
 export const SetPiece = z.object({
@@ -79,12 +81,16 @@ export const SetPiece = z.object({
     "tree", "hill", "sign", "bench", "moon", "house", "bush",
     "sun", "cloud", "star", "planet", "rock", "cactus", "palm", "water", "lamp", "fence", "building", "castle",
     "window", "door", "table", "bookshelf", "stove", "rug", "barrel", "mast",
+    "corn", "silo", "trailer", "farmhouse", "window-box", "hoops", "greens", "lawn-chair", "lectern", "board", "rope", "bottles", "counter", "crowd", "cabinet",
+    "porthole", "machine", "solar-panel", "car", "post", "stall", "wall",
   ]),
   x: z.number(),
   y: z.number().describe("where its base sits; smaller is further back"),
   scale: z.number().min(0.2).max(4).default(1),
   color,
-  text: z.string().optional().describe("signs only"),
+  text: z.string().optional().describe("signs, boards and stalls only"),
+  front: z.boolean().optional().describe("stands among the people, hiding whoever is on a mark further back (a smaller y); otherwise it is behind everyone"),
+  passing: z.boolean().optional().describe("slides by, over and over, as if seen from something moving"),
 });
 export type SetPiece = z.infer<typeof SetPiece>;
 
@@ -93,7 +99,7 @@ export const StageSet = z.object({
   name: z.string(),
   sky: color,
   ground: color,
-  floor: z.enum(["hills", "flat"]).default("hills").describe("flat for indoors, streets and decks"),
+  floor: z.enum(["hills", "flat", "none"]).default("hills").describe("flat for indoors, streets and decks; none for space or sky"),
   ambience: Ambience.default("none").describe("what this place sounds like"),
   pieces: z.array(SetPiece),
   marks: z.array(Mark).min(1),
@@ -105,9 +111,13 @@ export type StageSet = z.infer<typeof StageSet>;
 export const Prop = z.object({
   id,
   name: z.string().min(1),
-  kind: z.enum(["lantern", "umbrella", "suitcase", "letter", "teacup", "book", "balloon", "fish", "key", "sword", "flower", "map", "guitar", "cake", "telescope", "gift"]),
+  kind: z.enum(["lantern", "umbrella", "suitcase", "letter", "teacup", "book", "balloon", "fish", "key", "sword", "flower", "map", "guitar", "cake", "telescope", "gift",
+    "tomato", "fruit", "sandwich", "basin", "chair", "paper", "clipboard", "photo", "stamp", "ink-pad", "thermometer", "paper-cup", "spoon", "pill", "pump", "undershirt", "comb", "eagle", "car"]),
   color,
-  accent: color.optional().describe("the middle of a flower; other props ignore it"),
+  accent: color.optional().describe("the middle of a flower, or the smear on an ink pad; other props ignore it"),
+  size: z.number().min(0.3).max(3).optional().describe("1 if left out"),
+  text: z.string().max(80).optional().describe("what's written on a paper or clipboard. On a map, each line is a marked place. ~~word~~ is crossed out"),
+  picture: z.enum(["penguin", "portrait", "island", "house"]).optional().describe("photos only; the penguin floats belly-up in a pool"),
   locked: z.boolean().default(false),
 });
 export type Prop = z.infer<typeof Prop>;
@@ -128,9 +138,12 @@ export const Cue = z.discriminatedUnion("type", [
   z.object({ type: z.literal("emote"), who: id, emotion: Emotion, ...timing }),
   z.object({ type: z.literal("face"), who: id, toward: z.union([z.enum(["left", "right"]), id]).describe("left, right, or a character id"), ...timing }),
   z.object({ type: z.literal("take"), who: id, prop: id.describe("on the floor or in someone's hand; walk over to it first"), ...timing }),
-  z.object({ type: z.literal("put"), who: id, prop: id.describe("set down where they stand"), ...timing }),
-  z.object({ type: z.literal("eat"), who: id, prop: id.describe("must be in their hand; it's gone after three bites"), ...timing }),
-  z.object({ type: z.literal("throw"), who: id, prop: id.describe("must be in their hand"), to: id.describe("a character, who catches it, or a mark; an off-stage mark throws it away"), ...timing }),
+  z.object({ type: z.literal("put"), who: id, prop: id.describe("set down where they stand"), on: id.optional().describe("a mark to set it on instead, such as a table top in reach"), ...timing }),
+  z.object({ type: z.literal("eat"), who: id, prop: id.describe("must be in their hand; then it's gone"), bites: z.number().int().min(1).max(12).optional().describe("three if left out; more takes longer"), ...timing }),
+  z.object({ type: z.literal("throw"), who: id, prop: id.describe("must be in their hand"), to: id.describe("a character, who catches it, or a mark; an off-stage mark throws it away"), hits: z.boolean().optional().describe("they don't catch it: it hits them in the face and drops"), ...timing }),
+  z.object({ type: z.literal("send"), prop: id.describe("moves by itself: rolls, pings off, blows away, flies in"), to: id.describe("a mark"), how: z.enum(["slide", "toss", "zip"]).default("slide").describe("slide goes straight, toss in an arc, zip spins off fast"), seconds: z.number().min(0.1).max(10).default(1), ...timing }),
+  z.object({ type: z.literal("write"), who: id, prop: id.describe("a paper, clipboard or map, in their hand or lying in front of them"), text: z.string().min(1).max(80).describe("everything it says from now on; ~~word~~ is crossed out"), how: z.enum(["write", "stamp"]).default("write").describe("stamp bangs it on in big red letters"), ...timing }),
+  z.object({ type: z.literal("dress"), who: id, hair: Puppet.shape.hair.optional(), hat: z.enum(Puppet.shape.hat.unwrap().options).optional(), extra: z.enum(Puppet.shape.extra.unwrap().options).optional(), outfit: color.optional().describe("changes how they look from now on, for hats, disguises and combed hair; takes no time"), ...timing }),
   z.object({ type: z.literal("act"), who: id, action: Gesture.describe(`plays once. Those that touch reach whoever is in front, so face them first. ${listing(GESTURES)}`), ...timing }),
   z.object({ type: z.literal("pose"), who: id, pose: Pose.describe(`held until changed, and gestures still work in it. One body, one hands and one head pose can be held together. Moving ends sitting, lying and the like, unless they slide. ${listing(POSES)}`), ...timing }),
   z.object({ type: z.literal("sound"), sound: Effect.describe("takes no time itself; pause after it to let it ring"), ...timing }),
@@ -141,7 +154,7 @@ export type Cue = z.infer<typeof Cue>;
 
 export const Shot = z.object({
   frame: z.enum(["wide", "medium", "close"]).default("wide"),
-  on: z.array(id).default([]).describe("characters to frame; empty means the whole stage"),
+  on: z.array(id).default([]).describe("characters to frame, or a prop to see it up close; empty means the whole stage"),
   camera: z.enum(["cut", "glide"]).optional().describe("glide moves smoothly from the shot before; otherwise it cuts"),
 });
 
@@ -228,17 +241,21 @@ export function problems(film: Film): string[] {
     }
     for (const beat of scene.beats) {
       const where = `beat ${beat.id}`;
-      beat.shot.on.forEach((x) => who(where, x));
+      beat.shot.on.forEach((x) => { if (!scene.props.some((p) => p.prop === x)) who(where, x); });
       for (const cue of beat.cues) {
         if ("who" in cue) who(where, cue.who);
-        if (cue.type === "move") mark(where, cue.to);
+        if (cue.type === "move" || cue.type === "send") mark(where, cue.to);
+        if (cue.type === "put" && cue.on) mark(where, cue.on);
         if ("prop" in cue) {
           if (!holder.has(cue.prop)) out.push(`${where}: ${cue.prop} is not in this scene's props`);
           else if (eaten.has(cue.prop)) out.push(`${where}: ${cue.prop} has been eaten`);
           else if (cue.type === "take") take(where, cue.who, cue.prop);
+          else if (cue.type === "send") holder.set(cue.prop, null);
+          else if (cue.type === "write") { if (holder.get(cue.prop) && holder.get(cue.prop) !== cue.who) out.push(`${where}: ${cue.who} can't write on ${cue.prop} while ${holder.get(cue.prop)} holds it`); }
           else if (holder.get(cue.prop) !== cue.who) out.push(`${where}: ${cue.who} isn't holding ${cue.prop}, so can't ${{ put: "put it down", eat: "eat it", throw: "throw it" }[cue.type]}`);
           else if (cue.type === "throw" && onStage.has(cue.to)) {
             if (cue.to === cue.who) out.push(`${where}: ${cue.who} can't throw ${cue.prop} to themselves`);
+            else if (cue.hits) holder.set(cue.prop, null);
             else take(where, cue.to, cue.prop);
           } else {
             if (cue.type === "throw") mark(where, cue.to);

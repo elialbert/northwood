@@ -28,7 +28,7 @@ Work one beat at a time: put_beat, look at a frame or two, play_beat, then wait 
 The library has ready-made sets, characters and props. Prefer it to building your own, unless asked.
 There are many gestures, poses and ways to move: pick the exact one for the moment, and one good one beats three. Music and sound effects sparingly.
 An expression lasts until the next emote, a pose until the next pose; a gesture plays once.
-Close shots hide everyone they are not on.
+Close shots hide everyone they are not on. A close shot on a prop shows the prop, and whoever holds it: use it for anything written.
 Place people by named marks, never coordinates, one person to a mark: two on the same mark overlap. Don't touch anything locked.
 Results may start with what the user changed since your last call. Respect it.`;
 
@@ -66,7 +66,7 @@ export function mcpServer(room: Room): McpServer {
   }, ({ character }) => edit({ op: "put_character", character: { ...character, locked: false } }, `Saved ${character.id}.`));
 
   server.registerTool("put_set", {
-    description: "Add a set, or replace the one with the same id. The stage is 1600 by 900, floor around y=760. Include off-stage marks for entrances.",
+    description: "Add a set, or replace the one with the same id. The stage is 1600 by 900, floor around y=760. Include off-stage marks for entrances. A front piece hides people on marks with a smaller y: a counter at y 800 with a mark behind it at 770. Loose props sit 105 to the right of their mark.",
     inputSchema: { set: StageSet.omit({ locked: true }) },
   }, ({ set }) => edit({ op: "put_set", set: { ...set, locked: false } }, `Saved ${set.id}.`));
 

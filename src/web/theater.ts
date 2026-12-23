@@ -5,18 +5,23 @@ import { Application, Container, Graphics, Rectangle, Text } from "pixi.js";
 import { STAGE, type Character, type Emotion, type Film, type Prop, type SetPiece, type StageSet } from "../film/schema.ts";
 import { bodyAt, GESTURES, type Body, type GestureName, type Eyes, type Sign } from "../film/acting.ts";
 import type { Frame, PuppetState } from "../film/timeline.ts";
-import { cutout, INK, PIECES, PROPS, SIGNS } from "./kit.ts";
+import { cutout, drawProp, gripOf, INK, PIECES, READABLE, SIGNS, type Written } from "./kit.ts";
 
 const mixColor = (a: number, b: number, p: number) => [16, 8, 0].reduce((out, s) => out | Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * p) << s, 0);
 /** A tint for how dark it is, passing through dusk on the way to night. */
 const shade = (dark: number, dusk: number, night: number) => dark <= 1 ? mixColor(0xffffff, dusk, dark) : mixColor(dusk, night, dark - 1);
 
-function drawSet(set: StageSet): { view: Container; light(dark: number): void } {
+/** How fast scenery goes by when it is passing, at the front of the stage. */
+const PASSING = 430;
+const ROOMS = new Set<SetPiece["kind"]>(["window", "porthole", "hoops"]);
+
+/** Pieces at the front are handed back, to stand among the puppets. */
+function drawSet(set: StageSet): { view: Container; front: Container[]; light(dark: number, t: number): void } {
   const c = new Container();
   c.addChild(new Graphics().rect(-400, -200, STAGE.width + 800, STAGE.height + 400).fill(set.sky));
   const dusk = new Container(), night = new Container(), land = new Container(), suns: Container[] = [];
   // Rooms have walls where the sky would be, so they only dim.
-  const outdoors = !set.pieces.some((p) => p.kind === "window");
+  const outdoors = !set.pieces.some((p) => ROOMS.has(p.kind));
   if (outdoors) {
     dusk.addChild(new Graphics().rect(-400, -200, 2400, 1300).fill(0x6d5f93));
     for (const [y, color] of [[170, 0xa86f98], [310, 0xdb8186], [420, 0xf0a273], [520, 0xf7cb86]] as const) dusk.addChild(new Graphics().moveTo(-400, y).quadraticCurveTo(300, y - 50, 900, y).quadraticCurveTo(1500, y + 40, 2000, y - 10).lineTo(2000, 1100).lineTo(-400, 1100).closePath().fill(color));
@@ -31,20 +36,32 @@ function drawSet(set: StageSet): { view: Container; light(dark: number): void } 
   const ground = cutout((g) => set.floor === "flat" ? g.rect(-400, 640, 2400, 560) : g.moveTo(-400, 655).quadraticCurveTo(400, 615, 900, 645).quadraticCurveTo(1400, 670, 2000, 630).lineTo(2000, 1200).lineTo(-400, 1200).closePath(), set.ground);
   // Anything standing behind the horizon goes behind the ground.
   const pieces = [...set.pieces].sort((a, b) => a.y - b.y);
-  const add = (p: SetPiece) => { const d = PIECES[p.kind](p); d.position.set(p.x, p.y); d.scale.set(p.scale); land.addChild(d); if (p.kind === "sun") suns.push(d); };
-  pieces.filter((p) => p.y < 650).forEach(add);
-  land.addChild(ground);
-  pieces.filter((p) => p.y >= 650).forEach(add);
+  const front: Container[] = [], passing: { d: Container; p: SetPiece }[] = [], wheels: Container[] = [];
+  const make = (p: SetPiece) => {
+    const d = PIECES[p.kind](p); d.position.set(p.x, p.y); d.scale.set(p.scale);
+    if (p.passing) passing.push({ d, p }); else wheels.push(...d.children.filter((x) => x.label === "wheel"));
+    return d;
+  };
+  const add = (p: SetPiece) => { const d = land.addChild(make(p)); if (p.kind === "sun") suns.push(d); };
+  pieces.filter((p) => !p.front && p.y < 650).forEach(add);
+  if (set.floor !== "none") land.addChild(ground);
+  pieces.filter((p) => !p.front && p.y >= 650).forEach(add);
+  for (const p of pieces) if (p.front) { const d = make(p); d.zIndex = p.y; front.push(d); }
   const sunY = suns.map((s) => s.y);
-  const light = (dark: number) => {
+  const light = (dark: number, t: number) => {
+    for (const { d, p } of passing) { // further off goes slower; it comes round again from the other side
+      const v = PASSING * Math.max(0.04, (p.y - 600) / 200), x = (p.x + 700 - v * t) % 3000;
+      d.x = (x < 0 ? x + 3000 : x) - 700;
+    }
+    if (passing.length) for (const w of wheels) w.rotation = t * 7;
     dusk.alpha = Math.min(1, dark); night.alpha = Math.max(0, dark - 1);
     dusk.visible = dark > 0; night.visible = dark > 1;
     land.tint = shade(dark, 0xe6b3a6, 0x56649c);
     suns.forEach((s, i) => { s.y = sunY[i]! + dark * 340; });
     moon.position.set(690, 640 - night.alpha * 160);
   };
-  light(0);
-  return { view: c, light };
+  light(0, 0);
+  return { view: c, front, light };
 }
 
 type Shape = "curve" | "smirk" | "grin" | "wavy" | "tongue";
@@ -70,6 +87,9 @@ class PuppetView {
   private tilt = new Container();
   private stick = new Graphics().rect(-5, -60, 10, 420).fill(0x8b6b4a);
   private torso = new Container();
+  private sleeves = new Graphics();
+  private outfit: string;
+  private build: number;
   private head = new Container();
   private front = new Container(); // what's on the face, gone when they turn their back
   private nape: Graphics;
@@ -88,15 +108,22 @@ class PuppetView {
   constructor(ch: Character) {
     const p = ch.puppet;
     this.height = p.height;
-    this.tilt.addChild(this.stick, this.torso);
+    this.outfit = p.outfit; this.build = p.build ?? 1;
+    this.tilt.addChild(this.stick, this.sleeves, this.torso);
     const bodies = {
       bell: (g: Graphics) => g.moveTo(-34, -230).quadraticCurveTo(-46, -90, -88, 0).lineTo(88, 0).quadraticCurveTo(46, -90, 34, -230).closePath(),
       box: (g: Graphics) => g.roundRect(-66, -230, 132, 230, 14),
       pear: (g: Graphics) => g.moveTo(-30, -230).quadraticCurveTo(-120, -20, -55, 0).lineTo(55, 0).quadraticCurveTo(120, -20, 30, -230).closePath(),
+      robe: (g: Graphics) => g.moveTo(-40, -230).quadraticCurveTo(-78, -180, -72, -110).lineTo(-96, 0).lineTo(96, 0).lineTo(72, -110).quadraticCurveTo(78, -180, 40, -230).closePath(),
+      bundle: (g: Graphics) => g.moveTo(-46, -262).quadraticCurveTo(-112, -190, -98, -70).quadraticCurveTo(-96, 0, -60, 0).lineTo(60, 0).quadraticCurveTo(96, 0, 98, -70).quadraticCurveTo(112, -190, 46, -262).closePath(),
     };
     this.torso.addChild(cutout(bodies[p.body], p.outfit));
-    this.torso.addChild(cutout((g) => g.poly([-30, -228, 30, -228, 0, -180]), p.accent, 3));
-    for (const y of [-140, -100]) this.torso.addChild(new Graphics().circle(0, y, 7).fill(p.accent));
+    if (p.body === "robe") this.torso.addChild(cutout((g) => g.poly([-34, -230, -12, -230, 14, -118, 6, -104]), p.accent, 2), cutout((g) => g.poly([34, -230, 12, -230, -14, -118, -2, -100]), p.accent, 2), cutout((g) => g.roundRect(-74, -118, 148, 17, 6), p.accent, 2), cutout((g) => g.poly([14, -108, 28, -108, 36, -48, 20, -46]), p.accent, 2));
+    else if (p.body === "bundle") for (const y of [-214, -160, -106, -52]) this.torso.addChild(new Graphics().moveTo(-88, y).quadraticCurveTo(0, y + 34, 88, y - 8).stroke({ color: INK, width: 4, alpha: 0.18 }));
+    else {
+      this.torso.addChild(cutout((g) => g.poly([-30, -228, 30, -228, 0, -180]), p.accent, 3));
+      for (const y of [-140, -100]) this.torso.addChild(new Graphics().circle(0, y, 7).fill(p.accent));
+    }
 
     for (const x of [-20, 44]) this.feet.addChild(cutout((g) => g.ellipse(x, -10, 27, 15), p.accent, 3));
     this.tilt.addChild(this.feet);
@@ -116,8 +143,16 @@ class PuppetView {
       square: (g: Graphics) => g.roundRect(-60, -64, 120, 126, 22),
     };
     head.addChild(cutout(heads[p.head], p.skin));
-    if (p.hair !== "none" && p.hair !== "tuft") head.addChild(cutout((g) => g.moveTo(-62, -30).quadraticCurveTo(-52, -80, 0, -78).quadraticCurveTo(52, -80, 62, -30).quadraticCurveTo(10, -62, -62, -30).closePath(), p.hairColor, 3));
+    if (p.hair !== "none" && p.hair !== "tuft" && !p.hair.endsWith("-part")) head.addChild(cutout((g) => g.moveTo(-62, -30).quadraticCurveTo(-52, -80, 0, -78).quadraticCurveTo(52, -80, 62, -30).quadraticCurveTo(10, -62, -62, -30).closePath(), p.hairColor, 3));
     if (p.hair === "tuft") head.addChild(cutout((g) => g.poly([-34, -62, -26, -104, -6, -76, 8, -112, 18, -74, 38, -94, 34, -56]), p.hairColor, 3));
+    if (p.hair === "side-part" || p.hair === "other-part") { // one way, then the other
+      const s = p.hair === "side-part" ? 1 : -1;
+      head.addChild(cutout((g) => g.moveTo(-s * 64, -16).quadraticCurveTo(-s * 66, -78, -s * 26, -82).quadraticCurveTo(s * 36, -112, s * 74, -50).quadraticCurveTo(s * 76, -26, s * 62, -14).quadraticCurveTo(s * 58, -44, s * 30, -46).quadraticCurveTo(-s * 6, -44, -s * 30, -70).quadraticCurveTo(-s * 52, -50, -s * 64, -16).closePath(), p.hairColor, 3));
+      for (const k of [0, 13, 26]) head.addChild(new Graphics().moveTo(-s * 24, -78 + k * 0.3).quadraticCurveTo(s * 22, -92 + k, s * 58, -50 + k * 0.6).stroke({ color: 0xf4ecd8, width: 2, alpha: 0.4 }));
+    }
+    if (p.hat === "nightcap") head.addChild(cutout((g) => g.moveTo(-60, -40).quadraticCurveTo(-50, -118, 8, -122).quadraticCurveTo(82, -112, 96, -22).quadraticCurveTo(66, -74, 58, -40).closePath(), p.accent, 4), cutout((g) => g.roundRect(-66, -52, 130, 20, 10), "#fbf6ea", 3), cutout((g) => g.circle(96, -14, 15), "#fbf6ea", 3));
+    if (p.hat === "peaked") head.addChild(cutout((g) => g.moveTo(-58, -48).lineTo(-78, -92).quadraticCurveTo(0, -138, 82, -92).lineTo(60, -48).closePath(), p.accent, 4), new Graphics().rect(-58, -60, 118, 14).fill(INK), cutout((g) => g.moveTo(-6, -48).lineTo(62, -48).quadraticCurveTo(98, -40, 92, -26).quadraticCurveTo(40, -40, -6, -36).closePath(), "#2e2b30", 3), new Graphics().star(6, -78, 5, 13, 6).fill(0xe8c768));
+    if (p.hat === "straw") head.addChild(cutout((g) => g.moveTo(-48, -52).quadraticCurveTo(-46, -118, 0, -118).quadraticCurveTo(46, -118, 48, -52).closePath(), "#e3c277", 4), new Graphics().rect(-47, -72, 94, 15).fill(p.accent), cutout((g) => g.ellipse(0, -50, 112, 15), "#e3c277", 4));
     if (p.hat === "cone") head.addChild(cutout((g) => g.poly([-56, -58, 4, -188, 58, -54]), p.accent, 4));
     if (p.hat === "cap") head.addChild(cutout((g) => g.moveTo(-60, -40).quadraticCurveTo(-50, -100, 4, -98).quadraticCurveTo(56, -92, 60, -42).lineTo(98, -34).lineTo(96, -24).lineTo(-60, -28).closePath(), p.accent, 4));
     if (p.hat === "brim") head.addChild(cutout((g) => g.roundRect(-46, -120, 92, 74, 10), p.accent, 4), cutout((g) => g.roundRect(-92, -58, 184, 18, 9), p.accent, 4));
@@ -132,7 +167,7 @@ class PuppetView {
     if (p.extra === "moustache") front.addChild(new Graphics().moveTo(12, 10).quadraticCurveTo(-8, 4, -24, 22).quadraticCurveTo(-4, 26, 12, 16).quadraticCurveTo(28, 26, 48, 22).quadraticCurveTo(32, 4, 12, 10).fill(p.hairColor));
     if (p.extra === "glasses") front.addChild(new Graphics().circle(-12, -8, 18).circle(36, -8, 18).moveTo(6, -8).lineTo(18, -8).moveTo(-30, -10).lineTo(-58, -16).stroke({ color: INK, width: 4 }));
     if (p.extra === "eyepatch") front.addChild(new Graphics().moveTo(-60, -34).lineTo(58, 0).stroke({ color: INK, width: 5 }), new Graphics().ellipse(34, -8, 18, 17).fill(INK));
-    const bald = p.hair === "none" || p.hair === "tuft";
+    const bald = p.hair === "none" || p.hair === "tuft" || p.hair.endsWith("-part");
     this.nape = new Graphics();
     if (!bald) this.nape.moveTo(-61, -34).lineTo(61, -34).quadraticCurveTo(66, 48, 0, 60).quadraticCurveTo(-66, 48, -61, -34).closePath().fill(p.hairColor);
     head.addChild(front, this.nape);
@@ -149,21 +184,22 @@ class PuppetView {
     this.root.addChild(this.figure, this.over);
   }
 
-  hold(prop: Prop | undefined) {
-    const key = prop?.id ?? "";
+  hold(prop: Prop | undefined, written?: Written) {
+    const key = prop ? prop.id + JSON.stringify(written ?? "") : "";
     if (key === this.holding) return;
     this.holding = key;
     this.item?.destroy({ children: true });
     this.item = null;
     if (!prop) return;
-    const { grip, draw } = PROPS[prop.kind];
-    this.kind = prop.kind;
-    this.item = draw(prop.color, prop.accent);
-    this.item.position.y = grip;
+    this.grip = gripOf(prop);
+    this.readable = READABLE.has(prop.kind);
+    this.item = drawProp(prop, written);
+    this.item.position.y = this.grip;
     this.hand.addChildAt(this.item, 0);
   }
   private item: Container | null = null;
-  private kind: Prop["kind"] | null = null;
+  private grip = 0;
+  private readable = false;
 
   /** Where their front hand is on the stage. */
   reach(): { x: number; y: number } { return this.root.parent!.toLocal({ x: 0, y: 0 }, this.hand); }
@@ -180,8 +216,8 @@ class PuppetView {
     this.tilt.rotation = b.turn + roll + idle;
     this.tilt.position.set(-170 * sin, -170 + 170 * cos); // so a roll goes round the middle
     // A stick would swing round like a clock hand, so it's put away.
-    this.stick.visible = Math.abs(Math.sin((b.turn + roll) / 2)) < 0.36 && b.sy > 0.3;
-    this.torso.scale.set(1 + (1 - b.torso) * 0.12, b.torso);
+    this.stick.visible = Math.abs(Math.sin((b.turn + roll) / 2)) < 0.36 && b.sy > 0.3 && b.stick > 0.5;
+    this.torso.scale.set((1 + (1 - b.torso) * 0.12) * this.build, b.torso);
     this.feet.visible = b.feet > 0.5;
     const neck = -230 * b.torso;
     this.head.position.set(b.headX + 65 * Math.sin(b.nod), neck + b.headY - 65 * Math.cos(b.nod));
@@ -196,14 +232,23 @@ class PuppetView {
     this.backHand.visible = b.bs > 0.02;
     this.backHand.scale.set(Math.min(1, b.bs) * 1.32);
     // Undo the holder's size, so a prop stays the same size in anyone's hand.
+    this.sleeves.clear();
+    if (b.arms > 0.05) for (const [side, x, y] of [[1, b.fx, level(b.fy)], [-1, b.bx, level(b.by)]] as const) {
+      if ((side > 0 ? b.fs : b.bs) < 0.05) continue;
+      const sx = side * 40 * this.build, sy = -196 * b.torso;
+      this.sleeves.moveTo(sx, sy).lineTo(x, y).stroke({ color: 0xf4ecd8, width: 42, cap: "round" }).moveTo(sx, sy).lineTo(x, y).stroke({ color: this.outfit, width: 33, cap: "round" });
+    }
     this.hand.visible = !!this.item || b.fs > 0.02;
+    const bite = !!this.item && b.teeth > 0.5;
+    this.handDot.visible = !bite || b.fs > 0.02;
     this.hand.scale.set(this.item ? 1 / h : Math.min(1, b.fs) * 1.5);
     this.finger.visible = !this.item && b.ff > 0;
     this.finger.scale.x = b.ff;
     this.finger.rotation = b.fa;
     if (this.item) {
-      this.item.scale.set(left);
-      this.item.position.y = PROPS[this.kind!].grip * left;
+      this.item.scale.set(this.readable && s.facing * b.flip < 0 ? -left : left, left);
+      this.item.position.set(0, this.grip * left);
+      if (bite) this.item.position.set((this.head.x + 22 - this.hand.x) * h, (this.head.y + 34 - this.hand.y) * h + this.grip * 1.7);
     }
     this.sign(b, s.facing);
 
@@ -281,7 +326,8 @@ export class Theater {
   subtitles = true;
   private film: Film | null = null;
   private shownSet: StageSet | null = null;
-  private light: (dark: number) => void = () => {};
+  private light: (dark: number, t: number) => void = () => {};
+  private fronts: Container[] = [];
 
   private constructor(app: Application) {
     this.app = app;
@@ -306,23 +352,31 @@ export class Theater {
     this.puppetLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.puppets.clear();
     this.props.clear();
+    this.fronts = [];
   }
 
   draw(frame: Frame) {
     if (this.shownSet !== frame.set) {
       this.setLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-      const { view, light } = drawSet(frame.set);
+      const { view, front, light } = drawSet(frame.set);
       this.setLayer.addChild(view);
+      this.fronts.forEach((c) => c.destroy({ children: true }));
+      this.fronts = front;
+      if (front.length) this.puppetLayer.addChild(...front);
       this.light = light;
       this.shownSet = frame.set;
     }
-    this.light(frame.dark);
+    this.light(frame.dark, frame.t);
     this.puppetLayer.tint = shade(frame.dark, 0xffdcc6, 0xa3addb);
     for (const view of this.puppets.values()) view.root.visible = false;
     frame.puppets.forEach((s) => {
       let view = this.puppets.get(s.id);
+      const look = JSON.stringify(s.look);
+      if (view && view.root.label !== look) { view.root.destroy({ children: true }); view = undefined; }
       if (!view) {
-        view = new PuppetView(this.film!.cast.find((c) => c.id === s.id)!);
+        const who = this.film!.cast.find((c) => c.id === s.id)!;
+        view = new PuppetView({ ...who, puppet: { ...who.puppet, ...s.look } });
+        view.root.label = look;
         this.puppets.set(s.id, view);
         this.puppetLayer.addChild(view.root);
       }
@@ -330,13 +384,13 @@ export class Theater {
       // Whoever reaches for someone goes in front, so it can be seen.
       view.root.zIndex = s.y + (s.act && s.act.action in GESTURES && "touches" in GESTURES[s.act.action as GestureName] ? 0.5 : 0);
       const held = frame.props.find((p) => p.heldBy === s.id && !p.pass);
-      view.hold(held && this.film!.props.find((p) => p.id === held.id));
+      view.hold(held && this.film!.props.find((p) => p.id === held.id), held?.writing);
       view.update(s, frame.t, this.film!.cast.findIndex((c) => c.id === s.id), held?.heldBy ? held.left : 1);
     });
     for (const view of this.props.values()) view.visible = false;
     for (const p of frame.props) {
       if (p.heldBy !== null && !p.pass) continue;
-      const grip = PROPS[this.film!.props.find((x) => x.id === p.id)!.kind].grip;
+      const prop = this.film!.props.find((x) => x.id === p.id)!, grip = gripOf(prop);
       const hand = (who: string) => { const { x, y } = this.puppets.get(who)!.reach(); return { x, y: y + grip }; };
       let at: { x: number; y: number } = p.heldBy === null ? p : hand(p.heldBy), turn = 0;
       if (p.pass) { // on its way: an arc from one place to the other
@@ -345,9 +399,11 @@ export class Theater {
         at = { x: a.x + (at.x - a.x) * k, y: a.y + (at.y - a.y) * k - Math.sin(Math.PI * k) * high };
       }
       let view = this.props.get(p.id);
+      const written = JSON.stringify(p.writing ?? null);
+      if (view && view.label !== written) { view.destroy({ children: true }); view = undefined; }
       if (!view) {
-        const { kind, color, accent } = this.film!.props.find((x) => x.id === p.id)!;
-        view = PROPS[kind].draw(color, accent);
+        view = drawProp(prop, p.writing);
+        view.label = written;
         this.props.set(p.id, view);
         this.puppetLayer.addChild(view);
       }
@@ -358,7 +414,7 @@ export class Theater {
       view.rotation = turn;
       view.position.set(at.x, at.y + view.pivot.y);
       view.scale.set(flat ? 1.25 : 1, flat ? 0.2 : 1);
-      view.zIndex = p.heldBy === null && !p.pass ? p.y + 1 : 1e4; // in front of someone standing level with it
+      view.zIndex = p.heldBy === null && !p.pass && !p.over ? p.y + 1 : 1e4; // in front of someone standing level with it
     }
     const { x, y, zoom } = frame.camera;
     this.world.scale.set(zoom);
@@ -379,6 +435,8 @@ export class Theater {
   clear() {
     this.setLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.shownSet = null;
+    this.fronts.forEach((c) => c.destroy({ children: true }));
+    this.fronts = [];
     for (const view of [...[...this.puppets.values()].map((v) => v.root), ...this.props.values()]) view.visible = false;
     this.subtitle.text = "";
     this.app.render();
@@ -400,17 +458,18 @@ export class Theater {
     let w = 200, h = 230;
     if ("set" in item) {
       w = 256; h = 144;
-      view.addChild(drawSet(item.set).view);
+      const { view: back, front } = drawSet(item.set);
+      view.addChild(back, ...front);
       view.scale.set(w / STAGE.width);
     } else if ("character" in item) {
       const puppet = new PuppetView(item.character);
-      puppet.update({ id: "", x: 0, y: 0, facing: 1, emotion: "happy", walking: false, talking: false, mouth: null, felt: 9, act: null, poses: [], going: null, near: 220, both: false, hidden: false }, 1, 0);
+      puppet.update({ id: "", x: 0, y: 0, facing: 1, emotion: "happy", walking: false, talking: false, mouth: null, felt: 9, act: null, poses: [], going: null, near: 220, both: false, hidden: false, look: null }, 1, 0);
       view.addChild(puppet.root);
       view.scale.set(Math.min(0.42, 210 / (490 * item.character.puppet.height)));
       view.position.set(w / 2, h - 12);
     } else {
       w = 140; h = 140;
-      view.addChild(PROPS[item.prop.kind].draw(item.prop.color, item.prop.accent));
+      view.addChild(drawProp(item.prop));
       const b = view.getLocalBounds(), s = Math.min(1, 116 / b.width, 116 / b.height);
       view.scale.set(s);
       view.position.set(w / 2 - (b.x + b.width / 2) * s, h / 2 - (b.y + b.height / 2) * s);

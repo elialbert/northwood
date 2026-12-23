@@ -67,7 +67,8 @@ export class Workshop {
         return el("label", {}, label, s);
       }),
       ...COLORS.map(([key, label]) => { const c = el("input", { type: "color", value: p[key], oninput: () => set(key, c.value) }); return el("label", {}, label, c); }),
-      (() => { const r = el("input", { type: "range", min: "0.6", max: "1.4", step: "0.05", value: String(p.height), oninput: () => set("height", Number(r.value)) }); return el("label", {}, "Height", r); })());
+      (() => { const r = el("input", { type: "range", min: "0.6", max: "1.4", step: "0.05", value: String(p.height), oninput: () => set("height", Number(r.value)) }); return el("label", {}, "Height", r); })(),
+      (() => { const r = el("input", { type: "range", min: "0.5", max: "1.5", step: "0.05", value: String(p.build), oninput: () => set("build", Number(r.value)) }); return el("label", {}, "Build", r); })());
     this.picture();
   }
   private picture() { $<HTMLImageElement>("workshop-picture").src = this.theater.thumbnail({ character: this.who! }, 2); }
