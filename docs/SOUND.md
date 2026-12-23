@@ -41,4 +41,4 @@
 
 The page draws and the server encodes. `/export/<name>.gif` is made from the
 finished MP4 the first time it's asked for: 640 wide, 12 frames a second, with
-whatever subtitles the video has. `#quick` does the whole trip from pasted text.
+whatever subtitles the video has. `#quick` stages pasted text and makes these when asked.

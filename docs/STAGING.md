@@ -74,7 +74,8 @@ Everything a person needs must be possible in the page, without the AI.
   about the beat on screen when typing starts, or the whole film. When the crew is
   done, the page plays what changed. Every note that changes something is a take.
 - **Backstage** opens three tabs: **Script**, **Story**, and **Cast and sets**.
-- **Paste a scene, get a video** (`#quick`) is the whole trip with no choices.
+- **Paste a scene, get a video** (`#quick`) stages it with no choices, then
+  offers two ways on: watch it in the app, or make a video to download.
 - **Script.** Scenes can be renamed, reordered, deleted, and restaged with a
   different set or cast. Beats can be added, reordered, reshot, locked and deleted.
   Every cue can be edited, with its timing tucked away. Enter in a line starts the

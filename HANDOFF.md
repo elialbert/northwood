@@ -10,7 +10,7 @@ and Claude Code can still direct over MCP. Plans and decisions: `docs/STAGING.md
 - The main flow: pick toys, say what happens, press "Action!", watch, send a note,
   watch again. Each note runs the user's own Claude Code in the background
   (`src/server/crew.ts`) with Northwood's tools only. The page picks the model.
-- Paste a scene at `#quick` and get an MP4 and a GIF. It makes a normal film too.
+- Paste a scene at `#quick`, then watch it in the app or make an MP4 and a GIF.
 - Takes: every note that changes something makes one; flip between them freely.
   They live in `films/takes/`. The script editor is behind "Backstage".
 - Wishes: what the crew couldn't do goes in `library/wishes.local.md`.

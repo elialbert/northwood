@@ -197,12 +197,37 @@ $<HTMLFormElement>("oneshot-form").onsubmit = (e) => {
   if (!text || shot || exporting) return;
   if (socket.readyState !== WebSocket.OPEN) return shotSay("Not connected. Try again in a moment.");
   shot = "staging";
-  $("oneshot-done").hidden = true; $("oneshot-stop").hidden = false;
+  $("oneshot-next").hidden = $("oneshot-done").hidden = true; $("oneshot-stop").hidden = false;
   $<HTMLButtonElement>("oneshot-go").disabled = true;
   shotSay("Listening…");
   send({ type: "quick", text, model: notes.model });
 };
-$("oneshot-stop").onclick = () => { if (shot === "staging") send({ type: "stop" }); shotEnd("Stopped. What there was is in your films."); };
+$("oneshot-stop").onclick = () => {
+  if (shot === "staging") { send({ type: "stop" }); shotEnd("Stopped. What there was is in your films."); }
+  else shotStaged();
+};
+/** Staged: watch it here, or have it made into a file. */
+function shotStaged(text = `“${timeline!.film.title}” is ready.`) {
+  shotEnd(text);
+  $("oneshot-next").hidden = false;
+}
+$("oneshot-watch").onclick = (e) => {
+  e.preventDefault();
+  toShow = timeline?.beats.map((b) => b.beat.id) ?? null;
+  now = 0;
+  location.hash = "#film";
+  route(); // the page has to be up before it can play
+  if (voicing) say("It plays once the lines are recorded.");
+  showWork();
+};
+$("oneshot-make").onclick = () => {
+  if (shot || exporting) return;
+  shot = "ready";
+  $("oneshot-next").hidden = true; $("oneshot-stop").hidden = false;
+  $<HTMLButtonElement>("oneshot-go").disabled = true;
+  if (voicing) shotSay("Recording the lines…");
+  void shotDraw();
+};
 async function shotDraw() {
   if (shot !== "ready" || voicing || !timeline?.duration) return;
   shot = "drawing";
@@ -217,8 +242,8 @@ async function shotDraw() {
     $<HTMLVideoElement>("oneshot-video").src = `/export/${file}`;
     for (const [id, name] of [["oneshot-mp4", file], ["oneshot-gif", gif]] as const) { $<HTMLAnchorElement>(id).href = `/export/${name}`; $<HTMLAnchorElement>(id).download = name; }
     $("oneshot-done").hidden = false;
-    shotEnd(`“${timeline!.film.title}” is ready.`);
-  } catch (e) { shotEnd(e instanceof Error ? e.message : String(e)); }
+    shotEnd("Your video is ready.");
+  } catch (e) { shotStaged(e instanceof Error ? e.message : String(e)); }
   finally { theater.subtitles = subs; draw(); }
 }
 function shotCrew(s: { busy: boolean; doing: string; problem: string; reply: string }) {
@@ -333,7 +358,7 @@ function connect() {
       if (timeline) theater.load(timeline.film);
       draw();
     } else if (msg.type === "film") {
-      if (msg.file !== openFile) { setPlaying(false); now = 0; openFile = msg.file; }
+      if (msg.file !== openFile) { setPlaying(false); now = 0; openFile = msg.file; if (!shot) { $("oneshot-next").hidden = $("oneshot-done").hidden = true; shotSay(""); } }
       showFilm(msg.film);
       notes.takes(msg.takes);
       const staged = timeline!.scenes.find((s) => s.scene.id === goToScene);
@@ -357,7 +382,7 @@ function connect() {
       offerVoices();
       $("voices-note").textContent = msg.problem || (!msg.installed ? "Voices aren't installed. Run: npm run voices" : msg.left ? `Voicing ${msg.left} line${msg.left === 1 ? "" : "s"}…` : "");
     } else if (msg.type === "crew") { notes.crew(msg); shotCrew(msg); }
-    else if (msg.type === "show") { toShow = msg.beats; if (shot === "staging") shot = "ready"; showWork(); void shotDraw(); }
+    else if (msg.type === "show") { toShow = msg.beats; if (shot === "staging") shotStaged(); showWork(); }
     else if (msg.type === "saved") say("Saved to your library.");
     else if (msg.type === "play") { location.hash = "#film"; playBeat(msg.beat); }
     else if (msg.type === "error") { if (shot === "staging") shotEnd(msg.message); goToScene = ""; goToFilm = false; say(msg.message); }
